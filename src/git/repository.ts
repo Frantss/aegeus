@@ -1,0 +1,157 @@
+import type {
+  BlameGroup,
+  BlameQuery,
+  Change,
+  Commit,
+  CommitQuery,
+  DiffQuery,
+  GitConnection,
+  QueryOptions,
+  Reference,
+  TreeEntry,
+  TreeQuery,
+} from "./driver";
+
+abstract class Rows<
+  T,
+  Options extends QueryOptions,
+> implements AsyncIterable<T> {
+  constructor(
+    protected readonly execute: (query: Options) => AsyncIterable<T>,
+    protected readonly options: Options,
+  ) {}
+
+  [Symbol.asyncIterator]() {
+    return this.execute(this.options)[Symbol.asyncIterator]();
+  }
+
+  async all(): Promise<T[]> {
+    const rows: T[] = [];
+    for await (const row of this) rows.push(row);
+    return rows;
+  }
+
+  async first(): Promise<T | undefined> {
+    for await (const row of this) return row;
+  }
+}
+
+class Refs extends Rows<Reference, QueryOptions> {
+  signal(signal: AbortSignal) {
+    return new Refs(this.execute, { signal });
+  }
+}
+
+class Commits extends Rows<Commit, CommitQuery> {
+  private with(options: CommitQuery) {
+    return new Commits(this.execute, { ...this.options, ...options });
+  }
+
+  signal(signal: AbortSignal) {
+    return this.with({ signal });
+  }
+  from(...from: string[]) {
+    return this.with({ from });
+  }
+  exclude(...exclude: string[]) {
+    return this.with({ exclude });
+  }
+  firstParent() {
+    return this.with({ firstParent: true });
+  }
+  topological() {
+    return this.with({ topological: true });
+  }
+  merges() {
+    return this.with({ merges: true });
+  }
+  noMerges() {
+    return this.with({ merges: false });
+  }
+  since(since: string) {
+    return this.with({ since });
+  }
+  until(until: string) {
+    return this.with({ until });
+  }
+  paths(...paths: string[]) {
+    return this.with({ paths });
+  }
+  limit(limit: number) {
+    if (!Number.isSafeInteger(limit) || limit < 0)
+      throw new RangeError("Expected a nonnegative commit limit");
+    return this.with({ limit });
+  }
+}
+
+class Tree extends Rows<TreeEntry, TreeQuery> {
+  signal(signal: AbortSignal) {
+    return new Tree(this.execute, { ...this.options, signal });
+  }
+  recursive() {
+    return new Tree(this.execute, { ...this.options, recursive: true });
+  }
+  paths(...paths: string[]) {
+    return new Tree(this.execute, { ...this.options, paths });
+  }
+}
+
+class Diff extends Rows<Change, DiffQuery> {
+  signal(signal: AbortSignal) {
+    return new Diff(this.execute, { ...this.options, signal });
+  }
+  detectRenames() {
+    return new Diff(this.execute, { ...this.options, detectRenames: true });
+  }
+  paths(...paths: string[]) {
+    return new Diff(this.execute, { ...this.options, paths });
+  }
+}
+
+class Blame extends Rows<BlameGroup, BlameQuery> {
+  signal(signal: AbortSignal) {
+    return new Blame(this.execute, { ...this.options, signal });
+  }
+  ignoreWhitespace() {
+    return new Blame(this.execute, { ...this.options, ignoreWhitespace: true });
+  }
+  lines(start: number, end: number) {
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 1 ||
+      end < start
+    )
+      throw new RangeError("Expected a one-based inclusive line range");
+    return new Blame(this.execute, { ...this.options, lines: [start, end] });
+  }
+}
+
+export class Repository implements AsyncDisposable {
+  constructor(private readonly connection: GitConnection) {}
+
+  resolve(revision = "HEAD") {
+    return this.connection.resolve(revision);
+  }
+  commits() {
+    return new Commits((query) => this.connection.commits(query), {});
+  }
+  refs() {
+    return new Refs((query) => this.connection.refs(query), {});
+  }
+  tree(revision: string) {
+    return new Tree((query) => this.connection.tree(query), { revision });
+  }
+  diff(from: string, to: string) {
+    return new Diff((query) => this.connection.diff(query), { from, to });
+  }
+  blame(revision: string, path: string) {
+    return new Blame((query) => this.connection.blame(query), {
+      revision,
+      path,
+    });
+  }
+  [Symbol.asyncDispose]() {
+    return this.connection[Symbol.asyncDispose]();
+  }
+}
