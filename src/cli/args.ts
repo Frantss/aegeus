@@ -20,8 +20,8 @@ Options:
   --exclude <path>       Exclude a path (repeatable)
   --ignore-whitespace    Ignore whitespace changes
   --workers <count>      Parallel workers, ${MIN_WORKERS}-${MAX_WORKERS} (default: ${DEFAULT_WORKERS})
-  -o, --output <file>    Write output to a file
-  -q, --quiet            Suppress progress output
+  -o, --output <dir>     Export datasets as JSON files to a directory
+  -q, --quiet            Suppress the summary
   --all-files            Include all files
   -h, --help             Show this help
   -v, --version          Show the version`;
