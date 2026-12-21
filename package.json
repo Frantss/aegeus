@@ -13,13 +13,20 @@
   },
   "scripts": {
     "build": "bun run scripts/build.ts",
-    "verify": "bun fmt --check && bun lint && bun check --runExternalCode && bun test"
+    "verify": "bun run scripts/web.ts && bun fmt --check && bun lint && bun check --runExternalCode && bun test",
+    "postinstall": "bun run scripts/web.ts --best-effort"
   },
   "devDependencies": {
+    "@babel/core": "8.1.9",
+    "@babel/preset-typescript": "8.1.8",
+    "@solidjs/babel-plugin": "2.0.5",
+    "@solidjs/web": "2.0.6",
     "@standard-schema/spec": "1.1.0",
-    "@types/bun": "1.5.0"
+    "@types/bun": "1.5.0",
+    "solid-js": "2.0.6"
   },
   "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
     "reylo": "0.13.0",
     "valibot": "1.6.0"
   }

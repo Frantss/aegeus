@@ -1,0 +1,120 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import type { Datasets } from "../src/analysis/datasets";
+import { renderHtml } from "../src/report/html";
+
+const fixture: Datasets = await Bun.file(
+  join(import.meta.dir, "fixtures", "theseus", "expected.json"),
+).json();
+
+const DATA_SCRIPT =
+  /<script type="application\/json" id="theseus-data">([\s\S]*?)<\/script>/;
+const MODULE_SCRIPT = /<script type="module">([\s\S]*?)<\/script>/;
+const STYLE = /<style>([\s\S]*?)<\/style>/;
+
+function capture(pattern: RegExp, html: string, label: string): string {
+  const match = pattern.exec(html);
+  if (match === null) throw new Error(`Missing ${label}`);
+  return match[1]!;
+}
+
+test("embeds datasets, repository and ref for a static offline report", () => {
+  const html = renderHtml(fixture, "example/repo", "main");
+  expect(html).toBe(renderHtml(fixture, "example/repo", "main"));
+  expect(html.startsWith("<!doctype html>")).toBe(true);
+  expect(html).toContain('<div id="app"></div>');
+  expect(html.match(/<div id="app"><\/div>/g)).toHaveLength(1);
+
+  const payload: unknown = JSON.parse(
+    capture(DATA_SCRIPT, html, "embedded data script"),
+  );
+  expect(payload).toEqual({
+    data: fixture,
+    repository: "example/repo",
+    ref: "main",
+  });
+  expect(Object.keys(payload as object)).toEqual(["data", "repository", "ref"]);
+});
+
+test("embeds null data for live mode", () => {
+  const html = renderHtml(null, "example/repo", "HEAD");
+  const payload: unknown = JSON.parse(
+    capture(DATA_SCRIPT, html, "embedded data script"),
+  );
+  expect(payload).toEqual({
+    data: null,
+    repository: "example/repo",
+    ref: "HEAD",
+  });
+});
+
+test("escapes script-breaking characters in payloads and title", () => {
+  const data = structuredClone(fixture);
+  data.authors.labels[0] = '</script><script>alert("author")</script>';
+  const repository = `evil</script><script>alert(1)</script>&<>\u2028\u2029`;
+  const ref = "</script><!--";
+
+  const html = renderHtml(data, repository, ref);
+  const raw = capture(DATA_SCRIPT, html, "embedded data script");
+  expect(raw).not.toContain("<");
+  expect(raw).not.toContain(">");
+  expect(raw).not.toContain("&");
+  expect(raw).not.toContain("\u2028");
+  expect(raw).not.toContain("\u2029");
+  expect(raw).toContain("\\u003c");
+  expect(raw).toContain("\\u003e");
+  expect(raw).toContain("\\u0026");
+  expect(raw).toContain("\\u2028");
+  expect(raw).toContain("\\u2029");
+  expect(JSON.parse(raw)).toEqual({ data, repository, ref });
+
+  expect(html.match(/<\/script/gi)).toHaveLength(2);
+  expect(html).not.toContain("<script>alert(1)</script>");
+  expect(html).not.toContain('<script>alert("author")</script>');
+
+  const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? "";
+  expect(title).not.toContain("</script");
+  expect(title).toContain("&lt;/script&gt;");
+  expect(title).toContain("&amp;&lt;&gt;");
+});
+
+test("keeps the report self-contained and offline", () => {
+  const html = renderHtml(fixture, "example/repo", "main");
+  const style = capture(STYLE, html, "inline style");
+  const script = capture(MODULE_SCRIPT, html, "module script");
+
+  expect(style.length).toBeGreaterThan(0);
+  expect(script.length).toBeGreaterThan(0);
+  expect(script).toContain("theseus-data");
+
+  const head = html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
+  expect(head.match(/<meta\b[^>]*>/g)).toEqual([
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+  ]);
+  expect(head).not.toContain("<link");
+  expect(head).not.toContain("<script");
+
+  const markup = html
+    .replace(STYLE, "")
+    .replace(DATA_SCRIPT, "")
+    .replace(MODULE_SCRIPT, "");
+  expect(markup).not.toMatch(/<link\b|\bsrc=|\bhref=|@import|url\(/i);
+  expect(markup).not.toMatch(/https?:/i);
+
+  expect(style).not.toMatch(/@import|@font-face|url\(|https?:/i);
+  expect(script).not.toContain("</script");
+  expect(style).not.toContain("</style");
+  expect(script).not.toMatch(/\bfrom\s*["']|\bimport\s*\(/);
+  expect(script.match(/<\/script/gi)).toBeNull();
+
+  const withoutSvgNamespace = script.replaceAll(
+    "http://www.w3.org/2000/svg",
+    "",
+  );
+  expect(withoutSvgNamespace).not.toMatch(/https?:\/\//i);
+  expect(withoutSvgNamespace).not.toMatch(/["'`]\/\/[a-z0-9.-]+\.[a-z]{2,}/i);
+  expect(html).not.toMatch(
+    /fonts\.googleapis|fonts\.gstatic|unpkg\.com|jsdelivr|esm\.sh|cdn\./i,
+  );
+});

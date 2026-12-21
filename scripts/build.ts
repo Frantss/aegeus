@@ -1,3 +1,7 @@
+import { buildWebReport } from "./web";
+
+await buildWebReport();
+
 const result = await Bun.build({
   entrypoints: ["src/cli/main.ts"],
   target: "bun",

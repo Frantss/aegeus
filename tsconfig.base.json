@@ -2,6 +2,8 @@
   "compilerOptions": {
     "target": "ESNext",
     "module": "Preserve",
+    "jsx": "react-jsx",
+    "jsxImportSource": "@solidjs/web",
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
