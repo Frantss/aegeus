@@ -1,0 +1,19 @@
+{
+  "name": "git-of-theseus",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "packageManager": "bun@1.5.0",
+  "engines": {
+    "bun": "1.5.x"
+  },
+  "scripts": {
+    "verify": "bun fmt --check && bun lint && bun check --runExternalCode && bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0"
+  },
+  "dependencies": {
+    "reylo": "0.13.0"
+  }
+}
