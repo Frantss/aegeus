@@ -238,6 +238,48 @@ test("throws the abort reason while waiting for output", async () => {
   }
 });
 
+test("aborts a child that ignores SIGTERM and writes nothing", async () => {
+  const cwd = createRepo();
+  try {
+    const started = performance.now();
+    const controller = new AbortController();
+    const script = 'trap "" TERM; sleep 3';
+    const records = gitRecords(
+      cwd,
+      ["-c", `alias.stubborn=!sh -c '${script}'`, "stubborn"],
+      "\n",
+      controller.signal,
+    );
+    const pending = records.next();
+    setTimeout(() => controller.abort(new Error("ignored")), 50);
+    await expect(pending).rejects.toThrow("ignored");
+    expect(performance.now() - started).toBeLessThan(1500);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("aborts a child that closes stdout and keeps running", async () => {
+  const cwd = createRepo();
+  try {
+    const started = performance.now();
+    const controller = new AbortController();
+    const script = 'exec 1>&-; trap "" TERM; sleep 3';
+    const records = gitRecords(
+      cwd,
+      ["-c", `alias.quiet=!sh -c '${script}'`, "quiet"],
+      "\n",
+      controller.signal,
+    );
+    const pending = records.next();
+    setTimeout(() => controller.abort(new Error("quiet")), 50);
+    await expect(pending).rejects.toThrow("quiet");
+    expect(performance.now() - started).toBeLessThan(1500);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("disposes the child process on early return", async () => {
   const cwd = createRepo();
   try {

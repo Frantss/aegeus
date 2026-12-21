@@ -21,11 +21,18 @@ export async function* gitRecords(
 
   const child = Bun.spawn(
     ["git", "--no-pager", "--literal-pathspecs", ...args],
-    { cwd, stdout: "pipe", stderr: "pipe", signal },
+    { cwd, stdout: "pipe", stderr: "pipe" },
   );
 
   const stdout = child.stdout.getReader();
   const stderrReader = child.stderr.getReader();
+  const abort = () => {
+    child.kill("SIGKILL");
+    stdout.cancel().catch(() => {});
+    stderrReader.cancel().catch(() => {});
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+
   const stderr = drain(stderrReader);
   const decoder = new TextDecoder();
   let buffer = "";
@@ -57,6 +64,7 @@ export async function* gitRecords(
     signal?.throwIfAborted();
     if (exitCode !== 0) throw new GitError(exitCode, await stderr);
   } finally {
+    signal?.removeEventListener("abort", abort);
     if (!child.killed) child.kill("SIGKILL");
     try {
       await stdout.cancel();
