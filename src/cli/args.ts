@@ -7,22 +7,56 @@ const DEFAULT_INTERVAL = 604800;
 const DEFAULT_WORKERS = 2;
 const MIN_WORKERS = 1;
 const MAX_WORKERS = 64;
+const DEFAULT_PORT = 7272;
+const MIN_PORT = 1;
+const MAX_PORT = 65535;
+const DEFAULT_HTML_OUTPUT = "theseus.html";
+const DEFAULT_PNG_DIRECTORY = "theseus-charts";
+const DEFAULT_PNG_CHART = "cohorts";
 const TRY_HELP = "Try 'theseus --help'.";
 
-export const USAGE = `Usage: theseus [analyze] [path] [options]
+export const DATASET_KEYS = [
+  "authors",
+  "cohorts",
+  "domains",
+  "dirs",
+  "exts",
+  "survival",
+] as const;
 
-Analyze the history of a Git repository.
+export type DatasetKey = (typeof DATASET_KEYS)[number];
+export type ReportFormat = "html" | "png";
 
-Options:
+export const USAGE = `Usage: theseus [command] [path] [options]
+
+Commands:
+  analyze   Analyze the history of a Git repository (default)
+  serve     Analyze and serve a live dashboard
+  report    Write an HTML report or PNG charts
+
+Analysis options:
   --ref <ref>            Reference to analyze (default: HEAD)
   --interval <duration>  Bucket size in seconds or with s, m, h, d, w (default: 604800)
   --include <path>       Include a path (repeatable)
   --exclude <path>       Exclude a path (repeatable)
   --ignore-whitespace    Ignore whitespace changes
   --workers <count>      Parallel workers, ${MIN_WORKERS}-${MAX_WORKERS} (default: ${DEFAULT_WORKERS})
-  -o, --output <dir>     Export datasets as JSON files to a directory
-  -q, --quiet            Suppress the summary
   --all-files            Include all files
+  -q, --quiet            Suppress progress output
+
+Analyze options:
+  -o, --output <dir>     Export datasets as JSON files to a directory
+
+Report options:
+  -o, --output <path>    Output file or directory (default: ${DEFAULT_HTML_OUTPUT})
+  --format <format>      Output format: html or png
+  --chart <name>         PNG chart: authors, cohorts, domains, dirs, exts, survival
+
+Serve options:
+  --port <port>          Port to listen on, ${MIN_PORT}-${MAX_PORT} (default: ${DEFAULT_PORT})
+  --open, --no-open      Open the dashboard in a browser (default: open)
+  --watch, --no-watch    Re-analyze when the repository changes (default: watch)
+
   -h, --help             Show this help
   -v, --version          Show the version`;
 
@@ -30,9 +64,7 @@ export class UsageError extends Error {
   override readonly name = "UsageError";
 }
 
-const AnalyzeCommandSchema = v.object({
-  command: v.literal("analyze"),
-  path: v.string(),
+const historyEntries = {
   ref: v.string(),
   interval: v.pipe(
     v.number(),
@@ -48,19 +80,52 @@ const AnalyzeCommandSchema = v.object({
     v.minValue(MIN_WORKERS, `must be at least ${MIN_WORKERS}`),
     v.maxValue(MAX_WORKERS, `must be at most ${MAX_WORKERS}`),
   ),
-  output: v.optional(v.string()),
-  quiet: v.boolean(),
   allFiles: v.boolean(),
+  quiet: v.boolean(),
+};
+
+const AnalyzeCommandSchema = v.object({
+  command: v.literal("analyze"),
+  path: v.string(),
+  ...historyEntries,
+  output: v.optional(v.string()),
+});
+
+const ServeCommandSchema = v.object({
+  command: v.literal("serve"),
+  path: v.string(),
+  ...historyEntries,
+  port: v.pipe(
+    v.number(),
+    v.integer("must be a whole number"),
+    v.minValue(MIN_PORT, `must be at least ${MIN_PORT}`),
+    v.maxValue(MAX_PORT, `must be at most ${MAX_PORT}`),
+  ),
+  open: v.boolean(),
+  watch: v.boolean(),
+});
+
+const ReportCommandSchema = v.object({
+  command: v.literal("report"),
+  path: v.string(),
+  ...historyEntries,
+  output: v.string(),
+  format: v.picklist(["html", "png"]),
+  chart: v.optional(v.picklist(DATASET_KEYS)),
 });
 
 const CommandSchema = v.variant("command", [
   v.object({ command: v.literal("help") }),
   v.object({ command: v.literal("version") }),
   AnalyzeCommandSchema,
+  ServeCommandSchema,
+  ReportCommandSchema,
 ]);
 
 export type Command = v.InferOutput<typeof CommandSchema>;
 export type AnalyzeCommand = Extract<Command, { command: "analyze" }>;
+export type ServeCommand = Extract<Command, { command: "serve" }>;
+export type ReportCommand = Extract<Command, { command: "report" }>;
 
 export async function validate<TOutput>(
   schema: StandardSchemaV1<unknown, TOutput>,
@@ -82,7 +147,8 @@ function formatIssue(issue: StandardSchemaV1.Issue): string {
   return path ? `${path}: ${issue.message}` : issue.message;
 }
 
-type OptionKind = "boolean" | "value" | "list" | "integer" | "interval";
+type OptionKind =
+  "boolean" | "negated" | "value" | "list" | "integer" | "interval";
 
 interface OptionSpec {
   readonly key: string;
@@ -100,6 +166,13 @@ const OPTIONS: readonly OptionSpec[] = [
   { key: "output", names: ["--output", "-o"], kind: "value" },
   { key: "quiet", names: ["--quiet", "-q"], kind: "boolean" },
   { key: "allFiles", names: ["--all-files"], kind: "boolean" },
+  { key: "port", names: ["--port"], kind: "integer" },
+  { key: "open", names: ["--open"], kind: "boolean" },
+  { key: "open", names: ["--no-open"], kind: "negated" },
+  { key: "watch", names: ["--watch"], kind: "boolean" },
+  { key: "watch", names: ["--no-watch"], kind: "negated" },
+  { key: "format", names: ["--format"], kind: "value" },
+  { key: "chart", names: ["--chart"], kind: "value" },
 ];
 
 const OPTIONS_BY_NAME = new Map(
@@ -108,16 +181,39 @@ const OPTIONS_BY_NAME = new Map(
 const HELP_NAMES = new Set(["--help", "-h"]);
 const VERSION_NAMES = new Set(["--version", "-v"]);
 
+type CommandName = "analyze" | "serve" | "report";
+
+const COMMAND_NAMES = new Set<string>(["analyze", "serve", "report"]);
+
+const HISTORY_KEYS = [
+  "ref",
+  "interval",
+  "include",
+  "exclude",
+  "ignoreWhitespace",
+  "workers",
+  "allFiles",
+  "quiet",
+] as const;
+
+const COMMAND_OPTIONS: Record<CommandName, ReadonlySet<string>> = {
+  analyze: new Set([...HISTORY_KEYS, "output"]),
+  serve: new Set([...HISTORY_KEYS, "port", "open", "watch"]),
+  report: new Set([...HISTORY_KEYS, "output", "format", "chart"]),
+};
+
 interface Tokenized {
   readonly values: Record<string, unknown>;
   readonly positionals: string[];
   readonly help: boolean;
   readonly version: boolean;
+  readonly used: Map<string, string>;
 }
 
 function tokenize(argv: readonly string[]): Tokenized {
   const values: Record<string, unknown> = {};
   const positionals: string[] = [];
+  const used = new Map<string, string>();
   let help = false;
   let version = false;
   let optionsEnded = false;
@@ -149,9 +245,10 @@ function tokenize(argv: readonly string[]): Tokenized {
     if (!option) {
       throw new UsageError(`unknown option '${name}'\n${TRY_HELP}`);
     }
-    if (option.kind === "boolean") {
+    used.set(option.key, name);
+    if (option.kind === "boolean" || option.kind === "negated") {
       rejectInlineValue(name, inlineValue);
-      values[option.key] = true;
+      values[option.key] = option.kind === "boolean";
       continue;
     }
 
@@ -171,7 +268,7 @@ function tokenize(argv: readonly string[]): Tokenized {
     }
   }
 
-  return { values, positionals, help, version };
+  return { values, positionals, help, version, used };
 }
 
 function splitOption(argument: string): [string, string | undefined] {
@@ -243,29 +340,128 @@ function parseInteger(raw: string, name: string): number {
   return value;
 }
 
-export async function parseCommand(argv: string[]): Promise<Command> {
-  const { values, positionals, help, version } = tokenize(argv);
-  if (help) return validate(CommandSchema, { command: "help" });
-  if (version) return validate(CommandSchema, { command: "version" });
-
-  const analyze = positionals[0] === "analyze";
-  const paths = analyze ? positionals.slice(1) : positionals;
-  if (paths.length > 1) {
-    throw new UsageError(`unexpected argument '${paths[1]!}'\n${TRY_HELP}`);
-  }
-
-  const candidate = {
-    command: "analyze",
-    path: paths[0] ?? DEFAULT_PATH,
+function historyValues(values: Record<string, unknown>) {
+  return {
     ref: values["ref"] ?? DEFAULT_REF,
     interval: values["interval"] ?? DEFAULT_INTERVAL,
     include: values["include"] ?? [],
     exclude: values["exclude"] ?? [],
     ignoreWhitespace: values["ignoreWhitespace"] ?? false,
     workers: values["workers"] ?? DEFAULT_WORKERS,
-    ...(values["output"] === undefined ? {} : { output: values["output"] }),
-    quiet: values["quiet"] ?? false,
     allFiles: values["allFiles"] ?? false,
+    quiet: values["quiet"] ?? false,
   };
-  return validate(CommandSchema, candidate);
+}
+
+function parseChart(raw: string): DatasetKey {
+  if ((DATASET_KEYS as readonly string[]).includes(raw)) {
+    return raw as DatasetKey;
+  }
+  throw new UsageError(
+    `option '--chart' expects one of ${DATASET_KEYS.join(", ")}; got '${raw}'\n${TRY_HELP}`,
+  );
+}
+
+interface ReportOptions {
+  readonly output: string;
+  readonly format: ReportFormat;
+  readonly chart?: DatasetKey;
+}
+
+function resolveReportOptions(values: Record<string, unknown>): ReportOptions {
+  const rawOutput = values["output"] as string | undefined;
+  const rawFormat = values["format"] as string | undefined;
+  const rawChart = values["chart"] as string | undefined;
+
+  if (rawFormat !== undefined && rawFormat !== "html" && rawFormat !== "png") {
+    throw new UsageError(
+      `option '--format' expects 'html' or 'png'; got '${rawFormat}'\n${TRY_HELP}`,
+    );
+  }
+  const chart = rawChart === undefined ? undefined : parseChart(rawChart);
+  const isPngPath = rawOutput !== undefined && /\.png$/i.test(rawOutput);
+  const isHtmlPath = rawOutput !== undefined && /\.html?$/i.test(rawOutput);
+  const format: ReportFormat = rawFormat ?? (isPngPath ? "png" : "html");
+
+  if (format === "html") {
+    if (chart !== undefined) {
+      throw new UsageError(
+        `option '--chart' needs PNG output; add --format png\n${TRY_HELP}`,
+      );
+    }
+    if (isPngPath) {
+      throw new UsageError(
+        `output '${rawOutput}' is a PNG file; add --format png\n${TRY_HELP}`,
+      );
+    }
+    if (rawOutput !== undefined && /[\\/]$/.test(rawOutput)) {
+      throw new UsageError(
+        `output '${rawOutput}' is a directory; pass an HTML file path\n${TRY_HELP}`,
+      );
+    }
+    return { output: rawOutput ?? DEFAULT_HTML_OUTPUT, format };
+  }
+
+  if (isHtmlPath) {
+    throw new UsageError(
+      `output '${rawOutput}' is an HTML file; use --format html\n${TRY_HELP}`,
+    );
+  }
+  if (isPngPath) {
+    return { output: rawOutput!, format, chart: chart ?? DEFAULT_PNG_CHART };
+  }
+  return {
+    output: rawOutput ?? DEFAULT_PNG_DIRECTORY,
+    format,
+    ...(chart === undefined ? {} : { chart }),
+  };
+}
+
+export async function parseCommand(argv: string[]): Promise<Command> {
+  const { values, positionals, help, version, used } = tokenize(argv);
+  if (help) return validate(CommandSchema, { command: "help" });
+  if (version) return validate(CommandSchema, { command: "version" });
+
+  const first = positionals[0];
+  const named = first !== undefined && COMMAND_NAMES.has(first);
+  const name: CommandName = named ? (first as CommandName) : "analyze";
+  const paths = named ? positionals.slice(1) : positionals;
+  if (paths.length > 1) {
+    throw new UsageError(`unexpected argument '${paths[1]!}'\n${TRY_HELP}`);
+  }
+
+  const allowed = COMMAND_OPTIONS[name];
+  for (const [key, flag] of used) {
+    if (!allowed.has(key)) {
+      throw new UsageError(
+        `option '${flag}' is not valid for the ${name} command\n${TRY_HELP}`,
+      );
+    }
+  }
+
+  const path = paths[0] ?? DEFAULT_PATH;
+  if (name === "serve") {
+    return validate(ServeCommandSchema, {
+      command: "serve",
+      path,
+      ...historyValues(values),
+      port: values["port"] ?? DEFAULT_PORT,
+      open: values["open"] ?? true,
+      watch: values["watch"] ?? true,
+    });
+  }
+  if (name === "report") {
+    return validate(ReportCommandSchema, {
+      command: "report",
+      path,
+      ...historyValues(values),
+      ...resolveReportOptions(values),
+    });
+  }
+  return validate(AnalyzeCommandSchema, {
+    command: "analyze",
+    path,
+    ...historyValues(values),
+    ...(values["output"] === undefined ? {} : { output: values["output"] }),
+  });
 }

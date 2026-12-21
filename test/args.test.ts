@@ -5,6 +5,8 @@ import {
   UsageError,
   validate,
   type AnalyzeCommand,
+  type ReportCommand,
+  type ServeCommand,
 } from "../src/cli/args";
 
 const messageOf = async (argv: string[]): Promise<string> => {
@@ -206,4 +208,159 @@ test("supports async standard schemas", async () => {
 
   await expect(validate(asyncSchema, "ok")).resolves.toBe("ok");
   await expect(validate(asyncSchema, 1)).rejects.toThrow("expected a string");
+});
+
+const serve = (
+  overrides: Partial<Omit<ServeCommand, "command">> = {},
+): ServeCommand => ({
+  command: "serve",
+  path: ".",
+  ref: "HEAD",
+  interval: 604800,
+  include: [],
+  exclude: [],
+  ignoreWhitespace: false,
+  workers: 2,
+  quiet: false,
+  allFiles: false,
+  port: 7272,
+  open: true,
+  watch: true,
+  ...overrides,
+});
+
+const report = (
+  overrides: Partial<Omit<ReportCommand, "command">> = {},
+): ReportCommand => ({
+  command: "report",
+  path: ".",
+  ref: "HEAD",
+  interval: 604800,
+  include: [],
+  exclude: [],
+  ignoreWhitespace: false,
+  workers: 2,
+  quiet: false,
+  allFiles: false,
+  output: "theseus.html",
+  format: "html",
+  ...overrides,
+});
+
+test("uses serve defaults and accepts its options", async () => {
+  expect(await parseCommand(["serve"])).toEqual(serve());
+  expect(await parseCommand(["serve", "src"])).toEqual(serve({ path: "src" }));
+  expect(
+    await parseCommand([
+      "serve",
+      "src",
+      "--port",
+      "8080",
+      "--no-open",
+      "--no-watch",
+      "--ref",
+      "main",
+      "--workers",
+      "4",
+    ]),
+  ).toEqual(
+    serve({
+      path: "src",
+      port: 8080,
+      open: false,
+      watch: false,
+      ref: "main",
+      workers: 4,
+    }),
+  );
+  expect(await parseCommand(["--port=9000", "serve"])).toEqual(
+    serve({ port: 9000 }),
+  );
+});
+
+test("uses report defaults and infers the HTML format", async () => {
+  expect(await parseCommand(["report"])).toEqual(report());
+  expect(await parseCommand(["report", "src"])).toEqual(
+    report({ path: "src" }),
+  );
+  expect(await parseCommand(["report", "--output", "out.html"])).toEqual(
+    report({ output: "out.html" }),
+  );
+  expect(await parseCommand(["report", "-o", "out.htm"])).toEqual(
+    report({ output: "out.htm" }),
+  );
+  expect(
+    await parseCommand(["report", "--include", "src", "--exclude", "dist"]),
+  ).toEqual(report({ include: ["src"], exclude: ["dist"] }));
+});
+
+test("infers PNG from a .png output and defaults to the cohorts chart", async () => {
+  expect(await parseCommand(["report", "--output", "out.png"])).toEqual(
+    report({ output: "out.png", format: "png", chart: "cohorts" }),
+  );
+  expect(await parseCommand(["report", "--output", "out.PNG"])).toEqual(
+    report({ output: "out.PNG", format: "png", chart: "cohorts" }),
+  );
+  expect(
+    await parseCommand(["report", "--output", "out.png", "--chart", "exts"]),
+  ).toEqual(report({ output: "out.png", format: "png", chart: "exts" }));
+});
+
+test("writes every chart into a directory when no chart is given", async () => {
+  expect(await parseCommand(["report", "--format", "png"])).toEqual(
+    report({ output: "theseus-charts", format: "png" }),
+  );
+  expect(
+    await parseCommand(["report", "--format", "png", "--chart", "dirs"]),
+  ).toEqual(report({ output: "theseus-charts", format: "png", chart: "dirs" }));
+  expect(
+    await parseCommand(["report", "--format", "png", "--output", "charts"]),
+  ).toEqual(report({ output: "charts", format: "png" }));
+});
+
+test("rejects options that belong to another command", async () => {
+  expect(await messageOf(["serve", "--output", "out"])).toContain(
+    "option '--output' is not valid for the serve command",
+  );
+  expect(await messageOf(["report", "--port", "80"])).toContain(
+    "option '--port' is not valid for the report command",
+  );
+  expect(await messageOf(["analyze", "--chart", "cohorts"])).toContain(
+    "option '--chart' is not valid for the analyze command",
+  );
+  expect(await messageOf(["analyze", "--format", "png"])).toContain(
+    "option '--format' is not valid for the analyze command",
+  );
+});
+
+test("rejects invalid ports", async () => {
+  for (const raw of ["0", "65536"]) {
+    expect(await messageOf(["serve", "--port", raw])).toContain(
+      raw === "0" ? "port: must be at least 1" : "port: must be at most 65535",
+    );
+  }
+  expect(await messageOf(["serve", "--port", "abc"])).toContain(
+    "option '--port' expects a whole number",
+  );
+});
+
+test("rejects invalid report formats and charts", async () => {
+  expect(await messageOf(["report", "--format", "yaml"])).toContain(
+    "option '--format' expects 'html' or 'png'",
+  );
+  expect(await messageOf(["report", "--chart", "nope"])).toContain(
+    "option '--chart' expects one of authors, cohorts, domains, dirs, exts, survival",
+  );
+  expect(await messageOf(["report", "--chart", "cohorts"])).toContain(
+    "option '--chart' needs PNG output",
+  );
+  expect(
+    await messageOf(["report", "--output", "out.png", "--format", "html"]),
+  ).toContain("output 'out.png' is a PNG file");
+  expect(
+    await messageOf(["report", "--output", "out.html", "--format", "png"]),
+  ).toContain("output 'out.html' is an HTML file");
+  expect(await messageOf(["report", "--output", "charts/"])).toContain(
+    "output 'charts/' is a directory",
+  );
 });

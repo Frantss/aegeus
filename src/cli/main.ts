@@ -1,27 +1,22 @@
 #!/usr/bin/env bun
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import packageJson from "../../package.json" with { type: "json" };
 import { analyzeHistory } from "../analysis/history";
 import { buildDatasets } from "../analysis/datasets";
 import { openRepository } from "../git";
 import {
+  DATASET_KEYS,
   parseCommand,
   USAGE,
   UsageError,
   type AnalyzeCommand,
   type Command,
+  type DatasetKey,
+  type ReportCommand,
+  type ServeCommand,
 } from "./args";
-
-const DATASET_KEYS = [
-  "authors",
-  "cohorts",
-  "domains",
-  "dirs",
-  "exts",
-  "survival",
-] as const;
 
 const rawVersion: unknown = Reflect.get(packageJson, "version");
 const version = typeof rawVersion === "string" ? rawVersion : "0.0.0";
@@ -34,6 +29,23 @@ class InterruptedError extends Error {
 }
 
 type Datasets = Awaited<ReturnType<typeof buildDatasets>>;
+
+interface AnalysisOptions {
+  readonly path: string;
+  readonly ref: string;
+  readonly interval: number;
+  readonly include: readonly string[];
+  readonly exclude: readonly string[];
+  readonly ignoreWhitespace: boolean;
+  readonly workers: number;
+  readonly allFiles: boolean;
+}
+
+interface Analysis {
+  readonly datasets: Datasets;
+  readonly commits: number;
+  readonly snapshots: number;
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -72,12 +84,8 @@ function labelCount(dataset: { labels?: unknown }): number {
   return Array.isArray(dataset.labels) ? dataset.labels.length : 0;
 }
 
-function summary(
-  commits: number,
-  snapshots: number,
-  datasets: Datasets,
-  output: string | undefined,
-): string {
+function summary(analysis: Analysis, notes: readonly string[]): string {
+  const { commits, snapshots, datasets } = analysis;
   const lines = [
     `Analyzed ${commits} ${commits === 1 ? "commit" : "commits"} (${snapshots} ${snapshots === 1 ? "snapshot" : "snapshots"})`,
     `authors: ${labelCount(datasets.authors)}`,
@@ -85,11 +93,45 @@ function summary(
     `domains: ${labelCount(datasets.domains)}`,
     `dirs: ${labelCount(datasets.dirs)}`,
     `exts: ${labelCount(datasets.exts)}`,
+    ...notes,
   ];
-  if (output !== undefined) {
-    lines.push(`Exported ${DATASET_KEYS.length} files to ${output}`);
-  }
   return `${lines.join("\n")}\n`;
+}
+
+async function computeAnalysis(
+  command: AnalysisOptions,
+  signal: AbortSignal,
+): Promise<Analysis> {
+  const repo = await raceAbort(signal, openRepository(command.path));
+  try {
+    const history = await analyzeHistory(repo, {
+      ref: command.ref,
+      interval: command.interval,
+      include: command.include,
+      exclude: command.exclude,
+      ignoreWhitespace: command.ignoreWhitespace,
+      workers: command.workers,
+      allFiles: command.allFiles,
+      signal,
+    });
+    throwIfAborted(signal);
+
+    let snapshots = 0;
+    const counted = (async function* () {
+      for await (const snapshot of history.snapshots) {
+        snapshots += 1;
+        yield snapshot;
+      }
+    })();
+    const datasets = await raceAbort(
+      signal,
+      Promise.resolve(buildDatasets({ ...history, snapshots: counted })),
+    );
+    throwIfAborted(signal);
+    return { datasets, commits: history.commits.size, snapshots };
+  } finally {
+    await repo[Symbol.asyncDispose]();
+  }
 }
 
 async function writeDatasets(
@@ -134,7 +176,86 @@ async function writeDatasets(
   }
 }
 
-async function analyze(command: AnalyzeCommand): Promise<number> {
+async function assertNotDirectory(path: string): Promise<void> {
+  try {
+    const info = await stat(path);
+    if (info.isDirectory()) {
+      throw new Error(`Output path is a directory: ${path}`);
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+}
+
+async function writeOutputFile(
+  destination: string,
+  content: string | Uint8Array,
+): Promise<void> {
+  await assertNotDirectory(destination);
+  const directory = dirname(destination);
+  await mkdir(directory, { recursive: true });
+  const temporary = join(
+    directory,
+    `.theseus-${basename(destination)}-${process.pid}-${randomUUID()}.tmp`,
+  );
+  try {
+    await writeFile(temporary, content, { flag: "wx" });
+    await rename(temporary, destination);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function writeHtmlReport(
+  command: ReportCommand,
+  datasets: Datasets,
+): Promise<void> {
+  const { renderHtml } = await import("../report/html");
+  const html = renderHtml(datasets, command.path, command.ref);
+  await writeOutputFile(command.output, html);
+}
+
+const PNG_WIDTH = 1440;
+const PNG_HEIGHT = 840;
+
+async function writePngReports(
+  command: ReportCommand,
+  datasets: Datasets,
+  signal: AbortSignal,
+): Promise<void> {
+  const { renderChart } = await import("../charts");
+  const { renderPng } = await import("../report/png");
+  const keys: readonly DatasetKey[] =
+    command.chart === undefined ? DATASET_KEYS : [command.chart];
+  const singleFile = /\.png$/i.test(command.output);
+
+  const rendered: { path: string; png: Uint8Array }[] = [];
+  for (const key of keys) {
+    throwIfAborted(signal);
+    const svg = renderChart(datasets, key, {
+      width: PNG_WIDTH,
+      height: PNG_HEIGHT,
+    });
+    const png = await renderPng(svg);
+    throwIfAborted(signal);
+    rendered.push({
+      path: singleFile ? command.output : join(command.output, `${key}.png`),
+      png,
+    });
+  }
+
+  if (!singleFile) await mkdir(command.output, { recursive: true });
+  for (const file of rendered) {
+    throwIfAborted(signal);
+    await writeOutputFile(file.path, file.png);
+  }
+}
+
+function withInterrupt(
+  run: (signal: AbortSignal) => Promise<number>,
+): Promise<number> {
   const controller = new AbortController();
   let interrupted = false;
   const onSigint = () => {
@@ -145,64 +266,101 @@ async function analyze(command: AnalyzeCommand): Promise<number> {
     controller.abort(new InterruptedError());
   };
   process.on("SIGINT", onSigint);
+  return run(controller.signal)
+    .catch((error: unknown) => {
+      if (interrupted || controller.signal.aborted) {
+        return 130;
+      }
+      process.stderr.write(`Error: ${errorMessage(error)}\n`);
+      return 1;
+    })
+    .finally(() => {
+      process.off("SIGINT", onSigint);
+    });
+}
+
+async function analyze(command: AnalyzeCommand): Promise<number> {
+  return withInterrupt(async (signal) => {
+    const analysis = await computeAnalysis(command, signal);
+    if (command.output !== undefined) {
+      await writeDatasets(command.output, analysis.datasets, signal);
+    }
+    throwIfAborted(signal);
+    if (!command.quiet) {
+      const notes =
+        command.output === undefined
+          ? []
+          : [`Exported ${DATASET_KEYS.length} files to ${command.output}`];
+      process.stdout.write(summary(analysis, notes));
+    }
+    return 0;
+  });
+}
+
+async function report(command: ReportCommand): Promise<number> {
+  return withInterrupt(async (signal) => {
+    const analysis = await computeAnalysis(command, signal);
+    throwIfAborted(signal);
+
+    let note: string;
+    if (command.format === "html") {
+      await writeHtmlReport(command, analysis.datasets);
+      note = `Wrote report to ${command.output}`;
+    } else {
+      await writePngReports(command, analysis.datasets, signal);
+      note =
+        command.chart === undefined
+          ? `Wrote ${DATASET_KEYS.length} charts to ${command.output}`
+          : `Wrote chart ${command.chart} to ${command.output}`;
+    }
+    throwIfAborted(signal);
+
+    if (!command.quiet) process.stdout.write(summary(analysis, [note]));
+    return 0;
+  });
+}
+
+async function serve(command: ServeCommand): Promise<number> {
+  const controller = new AbortController();
+  let stopping = false;
+  let interrupted = false;
+  let stop: (() => Promise<void>) | undefined;
+  const onSigint = () => {
+    if (stopping) {
+      process.exit(130);
+    }
+    stopping = true;
+    interrupted = true;
+    controller.abort();
+    const shutdown = stop === undefined ? Promise.resolve() : stop();
+    void shutdown.finally(() => process.exit(0));
+  };
+  process.on("SIGINT", onSigint);
+
   try {
-    const repo = await raceAbort(
-      controller.signal,
-      openRepository(command.path),
-    );
-    try {
-      const history = await analyzeHistory(repo, {
-        ref: command.ref,
-        interval: command.interval,
-        include: command.include,
-        exclude: command.exclude,
-        ignoreWhitespace: command.ignoreWhitespace,
-        workers: command.workers,
-        allFiles: command.allFiles,
-        signal: controller.signal,
-      });
-      throwIfAborted(controller.signal);
-
-      let snapshotCount = 0;
-      const snapshots = (async function* () {
-        for await (const snapshot of history.snapshots) {
-          snapshotCount += 1;
-          yield snapshot;
-        }
-      })();
-      const datasets = await raceAbort(
-        controller.signal,
-        Promise.resolve(buildDatasets({ ...history, snapshots })),
-      );
-      throwIfAborted(controller.signal);
-
-      if (command.output !== undefined) {
-        await writeDatasets(command.output, datasets, controller.signal);
-      }
-      throwIfAborted(controller.signal);
-
-      if (!command.quiet) {
-        process.stdout.write(
-          summary(
-            history.commits.size,
-            snapshotCount,
-            datasets,
-            command.output,
-          ),
-        );
-      }
-      return 0;
-    } finally {
-      await repo[Symbol.asyncDispose]();
-    }
+    const { serve: startServer } = await import("../server");
+    const server = await startServer({
+      path: command.path,
+      ref: command.ref,
+      interval: command.interval,
+      include: command.include,
+      exclude: command.exclude,
+      ignoreWhitespace: command.ignoreWhitespace,
+      workers: command.workers,
+      allFiles: command.allFiles,
+      port: command.port,
+      watch: command.watch,
+      open: command.open,
+      quiet: command.quiet,
+      signal: controller.signal,
+    });
+    stop = server.stop;
+    return 0;
   } catch (error) {
-    if (interrupted || controller.signal.aborted) {
-      return 130;
-    }
+    process.off("SIGINT", onSigint);
+    if (interrupted) return 130;
     process.stderr.write(`Error: ${errorMessage(error)}\n`);
     return 1;
-  } finally {
-    process.off("SIGINT", onSigint);
   }
 }
 
@@ -230,6 +388,10 @@ export async function main(argv = Bun.argv.slice(2)): Promise<number> {
       return 0;
     case "analyze":
       return analyze(command);
+    case "report":
+      return report(command);
+    case "serve":
+      return serve(command);
   }
 }
 
