@@ -2,13 +2,17 @@ import type {
   BlameGroup,
   BlameQuery,
   Change,
+  CombinedMergeFilesQuery,
   Commit,
   CommitFileChanges,
+  CommitPatch,
   CommitQuery,
   DiffQuery,
+  DiffTreesQuery,
   FileChangesOptions,
   FileChangesQuery,
   GitConnection,
+  MergeConflictPaths,
   QueryOptions,
   Reference,
   TreeEntry,
@@ -194,6 +198,24 @@ async function* fallbackFileChanges(
 
 export class Repository implements AsyncDisposable {
   constructor(private readonly connection: GitConnection) {}
+
+  get supportsDiffTrees(): boolean {
+    return this.connection.diffTrees !== undefined;
+  }
+
+  diffTrees(query: DiffTreesQuery): AsyncIterable<CommitPatch> {
+    if (this.connection.diffTrees === undefined)
+      throw new Error("Git driver does not support bulk diffTrees");
+    return this.connection.diffTrees(query);
+  }
+
+  combinedMergeFiles(
+    query: CombinedMergeFilesQuery,
+  ): AsyncIterable<MergeConflictPaths> {
+    if (this.connection.combinedMergeFiles === undefined)
+      throw new Error("Git driver does not support combinedMergeFiles");
+    return this.connection.combinedMergeFiles(query);
+  }
 
   resolve(revision = "HEAD") {
     return this.connection.resolve(revision);

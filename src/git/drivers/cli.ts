@@ -4,18 +4,23 @@ import type {
   BlameGroup,
   BlameQuery,
   Change,
+  CombinedMergeFilesQuery,
   Commit,
   CommitFileChanges,
+  CommitPatch,
   CommitQuery,
   DiffQuery,
+  DiffTreesQuery,
   FileChangesQuery,
   GitConnection,
   GitDriver,
+  MergeConflictPaths,
   QueryOptions,
   Reference,
   TreeEntry,
   TreeQuery,
 } from "../driver";
+import { streamCombinedMergeFiles, streamDiffTrees } from "./diff-parser";
 import { GitError, gitRecords } from "./process";
 
 const FULL_OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -361,6 +366,16 @@ class CliConnection implements GitConnection {
           lineCount: Number(match[4]),
         };
     }
+  }
+
+  diffTrees(query: DiffTreesQuery): AsyncIterable<CommitPatch> {
+    return streamDiffTrees(this.cwd, query);
+  }
+
+  combinedMergeFiles(
+    query: CombinedMergeFilesQuery,
+  ): AsyncIterable<MergeConflictPaths> {
+    return streamCombinedMergeFiles(this.cwd, query);
   }
 
   async [Symbol.asyncDispose]() {}

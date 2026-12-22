@@ -27,6 +27,26 @@ export interface BlameGroup {
   finalLine: number;
   lineCount: number;
 }
+export interface DiffHunk {
+  readonly oldStart: number;
+  readonly oldCount: number;
+  readonly newStart: number;
+  readonly newCount: number;
+}
+export interface PatchFile {
+  readonly status: Change["status"];
+  readonly oldMode: string;
+  readonly newMode: string;
+  readonly oldBlob: string;
+  readonly newBlob: string;
+  readonly path: string;
+  readonly previousPath?: string;
+  readonly hunks?: readonly DiffHunk[];
+}
+export interface CommitPatch {
+  readonly commit: string;
+  readonly files: readonly PatchFile[];
+}
 
 export interface QueryOptions {
   readonly signal?: AbortSignal;
@@ -72,12 +92,32 @@ export interface BlameQuery extends QueryOptions {
   readonly lines?: readonly [number, number];
   readonly resolved?: boolean;
 }
+export interface DiffTreesQuery extends QueryOptions {
+  readonly commits?: readonly string[];
+  readonly pairs?: readonly (readonly [string, string])[];
+  readonly withHunks?: boolean;
+  readonly detectRenames?: boolean;
+  readonly ignoreWhitespace?: boolean;
+  readonly firstParent?: boolean;
+  readonly pathFilter?: (path: string, previousPath?: string) => boolean;
+}
+export interface CombinedMergeFilesQuery extends QueryOptions {
+  readonly commits: readonly string[];
+}
+export interface MergeConflictPaths {
+  readonly commit: string;
+  readonly paths: readonly string[];
+}
 
 export interface GitConnection extends AsyncDisposable {
   readonly supportsResolvedRevisions?: boolean;
   resolve(revision: string): Promise<string>;
   commits(query: CommitQuery): AsyncIterable<Commit>;
   fileChanges?(query: FileChangesQuery): AsyncIterable<CommitFileChanges>;
+  diffTrees?(query: DiffTreesQuery): AsyncIterable<CommitPatch>;
+  combinedMergeFiles?(
+    query: CombinedMergeFilesQuery,
+  ): AsyncIterable<MergeConflictPaths>;
   isHistoryCacheable?(query: QueryOptions): Promise<boolean>;
   refs(query: QueryOptions): AsyncIterable<Reference>;
   tree(query: TreeQuery): AsyncIterable<TreeEntry>;
