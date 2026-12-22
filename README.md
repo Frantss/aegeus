@@ -26,25 +26,25 @@ Results are cached, so later runs only read new commits.
 
 ## Insights
 
-| Insight | Question it answers |
-|---|---|
-| Survival | What share of lines are still present after n years? |
-| Cohorts | How much of today's code was written in each year? |
-| Authors | Whose lines are still in the code, over time? |
-| Email domains | Which organizations wrote the surviving code? |
-| Directories | Where does the code live, and how did that shift? |
-| File extensions | Which languages make up the code over time? |
-| Hotspots | Which files change most often? |
-| Coupling | Which files change in the same commits as a given file? |
+| Insight         | Question it answers                                     |
+| --------------- | ------------------------------------------------------- |
+| Survival        | What share of lines are still present after n years?    |
+| Cohorts         | How much of today's code was written in each year?      |
+| Authors         | Whose lines are still in the code, over time?           |
+| Email domains   | Which organizations wrote the surviving code?           |
+| Directories     | Where does the code live, and how did that shift?       |
+| File extensions | Which languages make up the code over time?             |
+| Hotspots        | Which files change most often?                          |
+| Coupling        | Which files change in the same commits as a given file? |
 
 ## Performance
 
 Apple M2 Pro, macOS build, default 2 workers:
 
-| Repository | First run | Cached run | HTML report |
-|---|---|---|---|
-| 2,600 commits, 2,300 files | 1.1 s | 0.19 s | – |
-| 7,200 commits, 4,200 files | 2.7 s | 0.45 s | 0.54 s |
+| Repository                 | First run | Cached run | HTML report |
+| -------------------------- | --------- | ---------- | ----------- |
+| 2,600 commits, 2,300 files | 1.1 s     | 0.19 s     | –           |
+| 7,200 commits, 4,200 files | 2.7 s     | 0.45 s     | 0.54 s      |
 
 Startup takes 9 ms for the binary, or 41 ms through the npm launcher.
 
