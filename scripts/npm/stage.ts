@@ -4,7 +4,8 @@ import rootPackage from "../../package.json" with { type: "json" };
 import { buildBinary } from "../build";
 import {
   binaryFileName,
-  type Platform,
+  findPlatform,
+  HOST_KEY,
   PLATFORMS,
   platformPackageName,
 } from "./platforms";
@@ -35,21 +36,8 @@ async function writePackage(
   await copyFile(join(ROOT, "README.md"), join(directory, "README.md"));
 }
 
-function hostPlatform(): Platform {
-  const host = PLATFORMS.find(
-    (platform) =>
-      platform.os === process.platform && platform.cpu === process.arch,
-  );
-  if (host === undefined) {
-    throw new Error(
-      `No npm package is defined for ${process.platform}-${process.arch}.`,
-    );
-  }
-  return host;
-}
-
-async function stagePlatform(): Promise<string> {
-  const platform = hostPlatform();
+async function stagePlatform(key = HOST_KEY): Promise<string> {
+  const platform = findPlatform(key);
   const name = platformPackageName(platform);
   const directory = join(OUTPUT, name.replace("@aegeus/", ""));
   await writePackage(directory, {
@@ -62,7 +50,7 @@ async function stagePlatform(): Promise<string> {
     preferUnplugged: true,
   });
   const binary = join(directory, "bin", binaryFileName(platform));
-  await buildBinary(binary);
+  await buildBinary(binary, platform);
   await chmod(binary, 0o755);
   return directory;
 }
@@ -89,9 +77,9 @@ async function stageMain(): Promise<string> {
 }
 
 const target = process.argv[2];
-if (target === "platform") console.log(await stagePlatform());
+if (target === "platform") console.log(await stagePlatform(process.argv[3]));
 else if (target === "main") console.log(await stageMain());
 else {
-  console.error("Usage: bun scripts/npm/stage.ts <platform|main>");
+  console.error("Usage: bun scripts/npm/stage.ts platform [<os>-<cpu>] | main");
   process.exit(1);
 }
