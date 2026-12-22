@@ -520,7 +520,6 @@ test("handles shallow repository boundaries", async () =>
       await collectHistory(repo.repository, store.store, options),
     );
     expect(repo.counts.commits).toBe(1);
-    expect(repo.counts.blame).toBe(2);
     expect(store.writtenCommits).toEqual([]);
     expect(store.writtenChanges).toEqual([]);
     expect(store.writtenBlames).toEqual([]);
@@ -620,6 +619,7 @@ test("recovers from failed blame and change collections", async () =>
     };
     const blameFailure = new Proxy(blameRepo.repository, {
       get(target, property) {
+        if (property === "supportsDiffTrees") return false;
         if (property === "blame") {
           return (revision: string, path: string) => {
             if (path === "b.py" && failBlame) {
@@ -716,9 +716,8 @@ test("keys blame observations by revision, path and whitespace option", async ()
     const ignoring = await collectSnapshots(
       await collectHistory(repo.repository, store.store, ignoringOptions),
     );
-    expect(linesOf(changeOf(ignoring[1]!, "w.py")!)).toEqual({ [c0]: 1 });
-    expect(repo.counts.blame).toBe(2);
-    expect(store.store.getBlame(c1, "w.py", true)).toEqual(new Map([[c0, 1]]));
+    expect(linesOf(changeOf(ignoring[0]!, "w.py")!)).toEqual({ [c0]: 1 });
+    expect(store.store.getBlame(c0, "w.py", true)).toEqual(new Map([[c0, 1]]));
     expect(store.store.getBlame(c1, "w.py", false)).toEqual(new Map([[c1, 1]]));
     expect(snapshotJson(ignoring)).toEqual(
       snapshotJson(

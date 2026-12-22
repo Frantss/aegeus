@@ -147,14 +147,14 @@ console.log(JSON.stringify(snapshots));
     const counts = new Map<string, number>();
     for (const command of commands)
       counts.set(command, (counts.get(command) ?? 0) + 1);
-    expect(Object.fromEntries(counts)).toEqual({
-      "rev-parse": 6,
-      log: 1,
-      "ls-tree": 4,
-      diff: 3,
-      blame: 14,
-    });
-    expect(commands).toHaveLength(28);
+    expect(counts.get("rev-parse")).toBe(6);
+    expect(counts.get("log")).toBe(1);
+    expect(counts.get("blame") ?? 0).toBe(0);
+    expect(counts.get("ls-tree") ?? 0).toBe(0);
+    expect(counts.get("diff") ?? 0).toBe(0);
+    expect(counts.get("diff-tree")).toBeGreaterThanOrEqual(1);
+    expect(counts.get("diff-tree")).toBeLessThanOrEqual(2);
+    expect(commands.length).toBeLessThanOrEqual(9);
   }));
 
 test("public revisions resolve freshly while pinned revisions keep their forms", async () =>

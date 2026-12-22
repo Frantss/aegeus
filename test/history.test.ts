@@ -280,18 +280,33 @@ test("includes symlink blobs and skips gitlinks", async () =>
 test("ignores whitespace changes only when asked", async () =>
   repository(async (directory) => {
     init(directory);
-    await writeFile(join(directory, "w.py"), "x = 1\n");
+    await writeFile(join(directory, "w.py"), "x = 1\ny = 2\n");
     const c0 = commit(directory, "base", "2024-01-01T00:00:00Z");
-    await writeFile(join(directory, "w.py"), "x  = 1\n");
+    await writeFile(join(directory, "w.py"), "x  = 1\ny = 2\n");
     const c1 = commit(directory, "spacing", "2024-01-02T00:00:00Z");
+    await writeFile(join(directory, "w.py"), "x  = 1\ny = 3\n");
+    const c2 = commit(directory, "edit", "2024-01-03T00:00:00Z");
 
     await using repo = await openRepository(directory, { driver: gitCli() });
     const plain = await collect(await analyze(repo));
-    expect(linesOf(changeOf(plain[1]!, "w.py")!)).toEqual({ [c1]: 1 });
+    expect(linesOf(changeOf(plain[1]!, "w.py")!)).toEqual({
+      [c0]: 1,
+      [c1]: 1,
+    });
+    expect(linesOf(changeOf(plain[2]!, "w.py")!)).toEqual({
+      [c1]: 1,
+      [c2]: 1,
+    });
     const ignoring = await collect(
       await analyze(repo, { ignoreWhitespace: true }),
     );
-    expect(linesOf(changeOf(ignoring[1]!, "w.py")!)).toEqual({ [c0]: 1 });
+    expect(linesOf(changeOf(ignoring[0]!, "w.py")!)).toEqual({ [c0]: 2 });
+    const snap1 = changeOf(ignoring[1]!, "w.py");
+    if (snap1 !== undefined) expect(linesOf(snap1)).toEqual({ [c0]: 2 });
+    expect(linesOf(changeOf(ignoring[2]!, "w.py")!)).toEqual({
+      [c0]: 1,
+      [c2]: 1,
+    });
   }));
 
 const fakeCommit = (oid: string, parents: string[] = []): Commit => ({

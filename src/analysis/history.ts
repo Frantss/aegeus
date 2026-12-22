@@ -2,6 +2,7 @@ import type { Change, Commit } from "../git/driver";
 import type { Repository } from "../git";
 import type { Store } from "../storage";
 import { isPathSelected, type PathSelection } from "./files";
+import { collectForwardSnapshots } from "./forward";
 
 export interface HistoryOptions {
   readonly ref: string;
@@ -71,14 +72,18 @@ async function buildHistory(
   if (!commits.has(tip))
     throw new Error(`Commit ${tip} is not reachable from ${options.ref}`);
 
+  const samples = sampleFirstParent(commits, tip, options.interval);
+  const useForward =
+    repo.supportsDiffTrees &&
+    samples.length > 0 &&
+    (store === undefined ||
+      !store.hasBlameForCommit(samples[0]!.oid, options.ignoreWhitespace));
+
   return {
     commits,
-    snapshots: generateSnapshots(
-      repo,
-      sampleFirstParent(commits, tip, options.interval),
-      options,
-      store,
-    ),
+    snapshots: useForward
+      ? collectForwardSnapshots(repo, commits, samples, options, store)
+      : generateSnapshots(repo, samples, options, store),
   };
 }
 
@@ -172,6 +177,37 @@ async function* generateSnapshots(
   const selection: PathSelection = options;
   let tracked = new Set<string>();
   let previous: Commit | undefined;
+
+  let bulkDeltas: Map<string, Change[]> | undefined;
+  if (repo.supportsDiffTrees && samples.length > 1) {
+    const pairs: [string, string][] = [];
+    for (let i = 1; i < samples.length; i++) {
+      pairs.push([samples[i]!.oid, samples[i - 1]!.oid]);
+    }
+    bulkDeltas = new Map();
+    for await (const patch of repo.diffTrees({
+      pairs,
+      withHunks: false,
+      detectRenames: false,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    })) {
+      const changes: Change[] = [];
+      for (const file of patch.files) {
+        if (file.newMode === "160000" && file.status !== "deleted") continue;
+        if (file.status === "modified" && file.oldBlob === file.newBlob)
+          continue;
+        changes.push({
+          status: file.status,
+          path: file.path,
+          ...(file.previousPath === undefined
+            ? {}
+            : { previousPath: file.previousPath }),
+        });
+      }
+      bulkDeltas.set(patch.commit, changes);
+    }
+  }
+
   for (const commit of samples) {
     options.signal?.throwIfAborted();
     let changes: FileChange[];
@@ -189,10 +225,12 @@ async function* generateSnapshots(
       changes = paths.map((path) => ({ path, lines: lines.get(path)! }));
       tracked = new Set(paths);
     } else {
-      const delta = await withSignal(
-        repo.diff(previous.oid, commit.oid).resolved(),
-        options.signal,
-      ).all();
+      const delta =
+        bulkDeltas?.get(commit.oid) ??
+        (await withSignal(
+          repo.diff(previous.oid, commit.oid).resolved(),
+          options.signal,
+        ).all());
       changes = await changesSince(
         repo,
         commit,
@@ -229,14 +267,31 @@ async function changesSince(
     if (isPathSelected(change.path, selection)) additions.add(change.path);
   }
 
+  const cachedForCommit = store?.getBlamesForCommit(
+    commit.oid,
+    options.ignoreWhitespace,
+  );
+  if (cachedForCommit !== undefined) {
+    for (const path of cachedForCommit.keys()) {
+      if (isPathSelected(path, selection) && !removals.has(path)) {
+        additions.add(path);
+      }
+    }
+  }
+
   const blobs = new Set<string>();
+  const prefetched = new Map<string, Map<string, number>>();
   const unknown: string[] = [];
   for (const path of additions) {
-    if (
-      store?.getBlame(commit.oid, path, options.ignoreWhitespace) !== undefined
-    )
+    const cached =
+      cachedForCommit?.get(path) ??
+      store?.getBlame(commit.oid, path, options.ignoreWhitespace);
+    if (cached !== undefined) {
       blobs.add(path);
-    else unknown.push(path);
+      prefetched.set(path, cached);
+    } else {
+      unknown.push(path);
+    }
   }
   if (unknown.length > 0) {
     for (const path of await blobsAt(repo, commit.oid, unknown, options.signal))
@@ -249,7 +304,14 @@ async function changesSince(
   }
   paths.sort();
 
-  const lines = await blamePaths(repo, commit, paths, options, store);
+  const lines = await blamePaths(
+    repo,
+    commit,
+    paths,
+    options,
+    store,
+    prefetched,
+  );
   const changes: FileChange[] = [];
   for (const path of removals) {
     changes.push({ path, lines: null });
@@ -289,6 +351,7 @@ async function blamePaths(
   paths: readonly string[],
   options: HistoryOptions,
   store?: Store,
+  prefetched?: ReadonlyMap<string, Map<string, number>>,
 ): Promise<Map<string, Map<string, number>>> {
   const results = new Map<string, Map<string, number>>();
   options.signal?.throwIfAborted();
@@ -296,7 +359,9 @@ async function blamePaths(
 
   const pending: string[] = [];
   for (const path of paths) {
-    const cached = store?.getBlame(commit.oid, path, options.ignoreWhitespace);
+    const cached =
+      prefetched?.get(path) ??
+      store?.getBlame(commit.oid, path, options.ignoreWhitespace);
     if (cached !== undefined) results.set(path, new Map(cached));
     else pending.push(path);
   }
