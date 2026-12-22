@@ -14,6 +14,7 @@ const GITLINK_MODE = "160000";
 interface FileState {
   readonly blobOid: string;
   readonly lines: Uint32Array;
+  readonly ambiguous?: boolean;
 }
 
 type TreeState = Map<string, FileState>;
@@ -194,16 +195,20 @@ async function fetchAllPatches(
   nonMergePatches: Map<string, CommitPatch>;
   mergeRawPatches: Map<string, CommitPatch>;
   prefetchedMergeDiffs: Map<string, Map<string, PatchFile>[]>;
+  ambiguousPaths: Map<string, Set<string>>;
 }> {
   const nonMergePatches = new Map<string, CommitPatch>();
   const mergeRawPatches = new Map<string, CommitPatch>();
   const prefetchedMergeDiffs = new Map<string, Map<string, PatchFile>[]>();
+  const ambiguousPaths = new Map<string, Set<string>>();
 
   const maxWorkers = Math.min(
     Math.max(1, Math.floor(options.workers)),
     MAX_DIFF_WORKERS,
   );
-  const pathspecs = buildDiffPathspecs(selection);
+  const pathspecs = options.blameAmbiguousRenames
+    ? []
+    : buildDiffPathspecs(selection);
   const pathFilter = (path: string) => isPathSelected(path, selection);
 
   const tasks: (() => Promise<void>)[] = [];
@@ -276,7 +281,73 @@ async function fetchAllPatches(
     Array.from({ length: Math.min(maxWorkers, tasks.length) }, runWorker),
   );
 
-  return { nonMergePatches, mergeRawPatches, prefetchedMergeDiffs };
+  if (options.blameAmbiguousRenames) {
+    for (const patch of nonMergePatches.values()) {
+      const sourceCount = patch.files.filter(
+        (file) => file.status === "deleted" || file.status === "renamed",
+      ).length;
+      const destinationCount = patch.files.filter(
+        (file) => file.status === "added" || file.status === "renamed",
+      ).length;
+      if (sourceCount < 2 || destinationCount < 2) continue;
+      const paths = patch.files
+        .filter(
+          (file) =>
+            file.status === "renamed" && isPathSelected(file.path, selection),
+        )
+        .map((file) => file.path);
+      if (paths.length > 0) ambiguousPaths.set(patch.commit, new Set(paths));
+    }
+    const suspects = [...nonMergePatches.values()].filter(
+      (patch) =>
+        patch.files.some((file) => file.status === "added") &&
+        patch.files.some(
+          (file) =>
+            (file.status === "added" || file.status === "renamed") &&
+            isPathSelected(file.path, selection),
+        ) &&
+        patch.files.some(
+          (file) => file.status === "deleted" || file.status === "renamed",
+        ),
+    );
+    const originals = new Map(
+      suspects.map((patch) => [
+        patch.commit,
+        new Map(patch.files.map((file) => [file.path, file])),
+      ]),
+    );
+    for await (const patch of repo.diffTrees({
+      commits: suspects.map((patch) => patch.commit),
+      detectCopies: true,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    })) {
+      const original = originals.get(patch.commit);
+      if (original === undefined) continue;
+      for (const file of patch.files) {
+        if (file.status !== "renamed" && file.status !== "copied") continue;
+        const before = original.get(file.path);
+        if (before === undefined || !isPathSelected(file.path, selection))
+          continue;
+        if (
+          before.status === "added" ||
+          (before.status === "renamed" &&
+            before.previousPath !== file.previousPath)
+        ) {
+          let paths = ambiguousPaths.get(patch.commit);
+          if (paths === undefined)
+            ambiguousPaths.set(patch.commit, (paths = new Set()));
+          paths.add(file.path);
+        }
+      }
+    }
+  }
+
+  return {
+    nonMergePatches,
+    mergeRawPatches,
+    prefetchedMergeDiffs,
+    ambiguousPaths,
+  };
 }
 
 function applyMergeParentGaps(
@@ -501,7 +572,15 @@ async function resolveMergeConflicts(
       );
     }
 
-    resolved.set(path, { blobOid: entry.newBlob, lines: mergedLines });
+    const ambiguous = presentParents.some((parent, index) => {
+      const source = parentDiffs[index]?.get(path)?.previousPath ?? path;
+      return stateByCommit.get(parent)?.get(source)?.ambiguous === true;
+    });
+    resolved.set(path, {
+      blobOid: entry.newBlob,
+      lines: mergedLines,
+      ambiguous,
+    });
   }
 
   return resolved;
@@ -536,8 +615,19 @@ export async function* collectForwardSnapshots(
     else merges.push(oid);
   }
 
-  const { nonMergePatches, mergeRawPatches, prefetchedMergeDiffs } =
-    await fetchAllPatches(repo, commits, nonMerges, merges, selection, options);
+  const {
+    nonMergePatches,
+    mergeRawPatches,
+    prefetchedMergeDiffs,
+    ambiguousPaths,
+  } = await fetchAllPatches(
+    repo,
+    commits,
+    nonMerges,
+    merges,
+    selection,
+    options,
+  );
 
   const sampleSet = new Set(samples.map((sample) => sample.oid));
   const stateByCommit = new Map<string, TreeState>();
@@ -549,6 +639,7 @@ export async function* collectForwardSnapshots(
     path: string;
     ignoreWhitespace: boolean;
     lines: Map<string, number>;
+    scope?: string;
   }[] = [];
 
   for (const oid of order) {
@@ -567,6 +658,7 @@ export async function* collectForwardSnapshots(
       const patch = nonMergePatches.get(oid);
       if (patch !== undefined) {
         nonMergePatches.delete(oid);
+        const ambiguous = ambiguousPaths.get(oid);
         for (const file of patch.files) {
           if (file.status === "deleted" || file.newMode === GITLINK_MODE) {
             tree.delete(file.path);
@@ -587,6 +679,7 @@ export async function* collectForwardSnapshots(
             tree.set(file.path, {
               blobOid: file.newBlob,
               lines: new Uint32Array(count).fill(commitId),
+              ambiguous: ambiguous?.has(file.path),
             });
             continue;
           }
@@ -594,7 +687,10 @@ export async function* collectForwardSnapshots(
           const sourcePath = file.previousPath ?? file.path;
           const prev = parentTree?.get(sourcePath);
           if (prev !== undefined && prev.blobOid === file.newBlob) {
-            tree.set(file.path, prev);
+            tree.set(
+              file.path,
+              ambiguous?.has(file.path) ? { ...prev, ambiguous: true } : prev,
+            );
             continue;
           }
 
@@ -613,7 +709,11 @@ export async function* collectForwardSnapshots(
               options.signal,
             );
           }
-          tree.set(file.path, { blobOid: file.newBlob, lines: nextLines });
+          tree.set(file.path, {
+            blobOid: file.newBlob,
+            lines: nextLines,
+            ambiguous: prev?.ambiguous || ambiguous?.has(file.path),
+          });
         }
       }
     } else {
@@ -684,6 +784,33 @@ export async function* collectForwardSnapshots(
     }
 
     if (sampleSet.has(oid)) {
+      if (options.blameAmbiguousRenames) {
+        const ambiguousFiles = [...tree].filter(([, state]) => state.ambiguous);
+        let cursor = 0;
+        const resolve = async () => {
+          for (;;) {
+            const entry = ambiguousFiles[cursor++];
+            if (entry === undefined) return;
+            const [path, state] = entry;
+            const lines = await blameToLineArray(
+              repo,
+              oid,
+              path,
+              options.ignoreWhitespace,
+              oidToId,
+              idToOid,
+              options.signal,
+            );
+            tree.set(path, { blobOid: state.blobOid, lines });
+          }
+        };
+        await Promise.all(
+          Array.from(
+            { length: Math.min(options.workers, ambiguousFiles.length) },
+            resolve,
+          ),
+        );
+      }
       const changes: FileChange[] = [];
       if (previousSampleTree === undefined) {
         for (const [path, state] of tree) {
@@ -695,6 +822,9 @@ export async function* collectForwardSnapshots(
               path,
               ignoreWhitespace: options.ignoreWhitespace,
               lines,
+              ...(options.blameCacheScope === undefined
+                ? {}
+                : { scope: options.blameCacheScope }),
             });
           }
         }
@@ -712,6 +842,9 @@ export async function* collectForwardSnapshots(
               path,
               ignoreWhitespace: options.ignoreWhitespace,
               lines,
+              ...(options.blameCacheScope === undefined
+                ? {}
+                : { scope: options.blameCacheScope }),
             });
           }
         }
