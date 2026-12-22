@@ -1,3 +1,4 @@
+import reylo from "reylo/esbuild";
 import { buildWebReport } from "./web";
 
 await buildWebReport();
@@ -6,6 +7,7 @@ const result = await Bun.build({
   entrypoints: ["src/cli/main.ts"],
   target: "bun",
   tsconfig: "tsconfig.base.json",
+  plugins: [reylo() as Bun.BunPlugin],
   compile: {
     outfile: "dist/theseus",
     aot: true,

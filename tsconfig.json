@@ -4,5 +4,6 @@
     {
       "package": "reylo"
     }
-  ]
+  ],
+  "exclude": ["reylo"]
 }

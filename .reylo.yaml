@@ -1,1 +1,1 @@
-direct_url: "sqlite::memory:"
+direct_url: "sqlite:./reylo/dev.db"
