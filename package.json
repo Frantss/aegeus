@@ -27,7 +27,6 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "2.6.2",
-    "reylo": "0.13.0",
     "valibot": "1.6.0"
   }
 }

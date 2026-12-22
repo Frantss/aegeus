@@ -6,7 +6,6 @@
       "name": "git-of-theseus",
       "dependencies": {
         "@resvg/resvg-js": "2.6.2",
-        "reylo": "0.13.0",
         "valibot": "1.6.0",
       },
       "devDependencies": {
@@ -111,22 +110,6 @@
 
     "@resvg/resvg-js-win32-x64-msvc": ["@resvg/resvg-js-win32-x64-msvc@2.6.2", "", { "os": "win32", "cpu": "x64" }, "sha512-ZXtYhtUr5SSaBrUDq7DiyjOFJqBVL/dOBN7N/qmi/pO0IgiWW/f/ue3nbvu9joWE5aAKDoIzy/CxsY0suwGosQ=="],
 
-    "@reylosql/engine-darwin-arm64": ["@reylosql/engine-darwin-arm64@0.13.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-npL7DM9EMv5gvU8nLbNqinFSKrTveHuv4nxNNNHRcTVF/VDFhdVIUPdl3Xw/1ET4+7hwZU708e3ylBRdVMPiuA=="],
-
-    "@reylosql/engine-darwin-x64": ["@reylosql/engine-darwin-x64@0.13.0", "", { "os": "darwin", "cpu": "x64" }, "sha512-MRAYkAY6YTdzYfw0WvRL99ZpfiwBVCFMngPm6mfebi2OcTrdvCktTPfrLyc6I0idr1H2Q7RFop0kbfHtlBKrRQ=="],
-
-    "@reylosql/engine-linux-arm64": ["@reylosql/engine-linux-arm64@0.13.0", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-kFB9bUXZzA3QcpSQ24vrEqfWUqw+JzsfpFfn/y/uqax5OuSYpVP8R5rKO73bb/BBAanrp9yjwjSyIoQjYRz2Tw=="],
-
-    "@reylosql/engine-linux-arm64-musl": ["@reylosql/engine-linux-arm64-musl@0.13.0", "", { "os": "linux", "cpu": "arm64", "libc": "musl" }, "sha512-Wi09nDezM2TCHc4x1dB5/782REZL14MAC+XgHti7FgPMlPH43N+TePCafvqIqdogukt/Cspu0LodULuOjdl4vw=="],
-
-    "@reylosql/engine-linux-x64": ["@reylosql/engine-linux-x64@0.13.0", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-xpX2KWdBv3KEbKTxaq0G7V47fmpZZq5OCldMAi6qZTvXjK6kzE4W9xzA+rHjmTMD9MDROlrubb/MqiAYGE0vdg=="],
-
-    "@reylosql/engine-linux-x64-musl": ["@reylosql/engine-linux-x64-musl@0.13.0", "", { "os": "linux", "cpu": "x64", "libc": "musl" }, "sha512-Y0saHN8OeWeVXHpUuHvDunCCAs9zKRKYIPqMeyJSrzWaxatFwo47WLj4RytyH3iVTx1wLqslECos1IT161oLQw=="],
-
-    "@reylosql/engine-win32-arm64": ["@reylosql/engine-win32-arm64@0.13.0", "", { "os": "win32", "cpu": "arm64" }, "sha512-67OIkL/jHDFBI14v2Q2tsU+czBjj+xy2Ig4aUhuX/vvLJhnADFOuR08fn4TPEaLsc2rcgL3vsEIUkUl/1n3qAQ=="],
-
-    "@reylosql/engine-win32-x64": ["@reylosql/engine-win32-x64@0.13.0", "", { "os": "win32", "cpu": "x64" }, "sha512-bYASueMmDaoYSawFGp8VsRhaK8p5jiHkVCOimT/vaUWSo9/7C685CCOTR/sSEnXXNbeI2ou7AZNgb+lz39y+fw=="],
-
     "@solidjs/babel-plugin": ["@solidjs/babel-plugin@2.0.5", "", { "dependencies": { "@babel/helper-module-imports": "7.18.6", "@babel/plugin-syntax-jsx": "^7.18.6", "@babel/types": "^7.20.7", "html-entities": "2.3.3", "parse5": "^7.1.2" }, "peerDependencies": { "@babel/core": "^7.20.12 || ^8.0.0", "@tsrx/core": "0.1.63" }, "optionalPeers": ["@tsrx/core"] }, "sha512-KM1UmWsJJI+1ldYPsJpbrxyUEf7VlUUjflx93Gzqqo+Y+FReNsVzg/5I5sI3rPe5zILKhC3GpS/JJZxsXHG98g=="],
 
     "@solidjs/signals": ["@solidjs/signals@2.0.6", "", {}, "sha512-AY8ZIcCPLAuS0MBX0QhDUtZmrah6rvfqIoUYoepDhugQG2IcCJ/qLpmwl+6uilF9K6Rn4ZT1OMqtq1ucgqJ2Dg=="],
@@ -186,8 +169,6 @@
     "parse5": ["parse5@7.3.0", "", { "dependencies": { "entities": "^6.0.0" } }, "sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw=="],
 
     "picocolors": ["picocolors@1.1.1", "", {}, "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA=="],
-
-    "reylo": ["reylo@0.13.0", "", { "optionalDependencies": { "@reylosql/engine-darwin-arm64": "0.13.0", "@reylosql/engine-darwin-x64": "0.13.0", "@reylosql/engine-linux-arm64": "0.13.0", "@reylosql/engine-linux-arm64-musl": "0.13.0", "@reylosql/engine-linux-x64": "0.13.0", "@reylosql/engine-linux-x64-musl": "0.13.0", "@reylosql/engine-win32-arm64": "0.13.0", "@reylosql/engine-win32-x64": "0.13.0" }, "peerDependencies": { "effect": "^4.1.6", "slonik": ">=49.12.0" }, "optionalPeers": ["effect", "slonik"], "bin": { "reylo": "src/cli.js" } }, "sha512-87owh4G6TKzD26wIWJN59BqBP3wmlJLMqemr47x5imdPuEVi0CzmeuHQ9d8f1ug48JKroH6+4h+/Fjqxr9ae2A=="],
 
     "seroval": ["seroval@1.9.5", "", {}, "sha512-oNr6ehlrUNc3AaxwYEiqWxolMnAXj4GZmQ6IlNrgfUmkMzJ6Bg2+RWcIPIfldhpYVOwkI61TJBujemAPfMsc7A=="],
 

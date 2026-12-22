@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import reylo from "reylo/esbuild";
 import type { Commit } from "../src/git";
 import { openStore } from "../src/storage";
 
@@ -264,7 +263,7 @@ test("refuses unrelated SQLite databases before migrating and leaves them unchan
       expect(
         check
           .query(
-            "select name from sqlite_schema where name = '__reylo_migrations'",
+            "select name from sqlite_schema where type = 'table' and name = 'commits'",
           )
           .all(),
       ).toEqual([]);
@@ -333,7 +332,6 @@ test("works in a compiled AOT executable without project files", async () =>
       entrypoints: [entry],
       target: "bun",
       tsconfig: join(import.meta.dir, "..", "tsconfig.base.json"),
-      plugins: [reylo() as Bun.BunPlugin],
       compile: { outfile: executable, aot: true },
     });
     expect(build.success).toBe(true);
