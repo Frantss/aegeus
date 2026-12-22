@@ -56,21 +56,25 @@ export interface TreeQuery extends QueryOptions {
   readonly revision: string;
   readonly recursive?: boolean;
   readonly paths?: readonly string[];
+  readonly resolved?: boolean;
 }
 export interface DiffQuery extends QueryOptions {
   readonly from: string;
   readonly to: string;
   readonly detectRenames?: boolean;
   readonly paths?: readonly string[];
+  readonly resolved?: boolean;
 }
 export interface BlameQuery extends QueryOptions {
   readonly revision: string;
   readonly path: string;
   readonly ignoreWhitespace?: boolean;
   readonly lines?: readonly [number, number];
+  readonly resolved?: boolean;
 }
 
 export interface GitConnection extends AsyncDisposable {
+  readonly supportsResolvedRevisions?: boolean;
   resolve(revision: string): Promise<string>;
   commits(query: CommitQuery): AsyncIterable<Commit>;
   fileChanges?(query: FileChangesQuery): AsyncIterable<CommitFileChanges>;

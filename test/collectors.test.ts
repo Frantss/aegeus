@@ -601,6 +601,9 @@ test("recovers from failed blame and change collections", async () =>
     const blameRepo = countingRepository(rawRepo);
     let failBlame = true;
     const failingQuery = {
+      resolved() {
+        return failingQuery;
+      },
       ignoreWhitespace() {
         return failingQuery;
       },

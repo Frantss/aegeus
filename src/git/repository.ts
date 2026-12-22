@@ -15,6 +15,20 @@ import type {
   TreeQuery,
 } from "./driver";
 
+function acceptedQuery<T extends { readonly resolved?: boolean }>(
+  connection: GitConnection,
+  query: T,
+): T {
+  if (
+    connection.supportsResolvedRevisions === true ||
+    query.resolved === undefined
+  )
+    return query;
+  const { resolved: _resolved, ...rest } = query;
+  void _resolved;
+  return rest as T;
+}
+
 abstract class Rows<
   T,
   Options extends QueryOptions,
@@ -91,6 +105,9 @@ class Tree extends Rows<TreeEntry, TreeQuery> {
   signal(signal: AbortSignal) {
     return new Tree(this.execute, { ...this.options, signal });
   }
+  resolved() {
+    return new Tree(this.execute, { ...this.options, resolved: true });
+  }
   recursive() {
     return new Tree(this.execute, { ...this.options, recursive: true });
   }
@@ -103,6 +120,9 @@ class Diff extends Rows<Change, DiffQuery> {
   signal(signal: AbortSignal) {
     return new Diff(this.execute, { ...this.options, signal });
   }
+  resolved() {
+    return new Diff(this.execute, { ...this.options, resolved: true });
+  }
   detectRenames() {
     return new Diff(this.execute, { ...this.options, detectRenames: true });
   }
@@ -114,6 +134,9 @@ class Diff extends Rows<Change, DiffQuery> {
 class Blame extends Rows<BlameGroup, BlameQuery> {
   signal(signal: AbortSignal) {
     return new Blame(this.execute, { ...this.options, signal });
+  }
+  resolved() {
+    return new Blame(this.execute, { ...this.options, resolved: true });
   }
   ignoreWhitespace() {
     return new Blame(this.execute, { ...this.options, ignoreWhitespace: true });
@@ -198,16 +221,25 @@ export class Repository implements AsyncDisposable {
     return new Refs((query) => this.connection.refs(query), {});
   }
   tree(revision: string) {
-    return new Tree((query) => this.connection.tree(query), { revision });
+    return new Tree(
+      (query) => this.connection.tree(acceptedQuery(this.connection, query)),
+      { revision },
+    );
   }
   diff(from: string, to: string) {
-    return new Diff((query) => this.connection.diff(query), { from, to });
+    return new Diff(
+      (query) => this.connection.diff(acceptedQuery(this.connection, query)),
+      { from, to },
+    );
   }
   blame(revision: string, path: string) {
-    return new Blame((query) => this.connection.blame(query), {
-      revision,
-      path,
-    });
+    return new Blame(
+      (query) => this.connection.blame(acceptedQuery(this.connection, query)),
+      {
+        revision,
+        path,
+      },
+    );
   }
   [Symbol.asyncDispose]() {
     return this.connection[Symbol.asyncDispose]();

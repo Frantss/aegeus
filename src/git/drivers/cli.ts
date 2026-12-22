@@ -18,6 +18,8 @@ import type {
 } from "../driver";
 import { GitError, gitRecords } from "./process";
 
+const FULL_OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
 async function output(cwd: string, args: string[], signal?: AbortSignal) {
   let result = "";
   for await (const record of gitRecords(cwd, args, "\0", signal))
@@ -26,7 +28,21 @@ async function output(cwd: string, args: string[], signal?: AbortSignal) {
 }
 
 class CliConnection implements GitConnection {
+  readonly supportsResolvedRevisions = true;
+
   constructor(private readonly cwd: string) {}
+
+  private async resolveRevision(
+    revision: string,
+    type: "commit" | "tree",
+    resolved: boolean | undefined,
+    signal?: AbortSignal,
+  ) {
+    signal?.throwIfAborted();
+    if (resolved === true && FULL_OBJECT_ID.test(revision))
+      return `${revision}^{${type}}`;
+    return this.object(revision, type, signal);
+  }
 
   private async object(
     revision: string,
@@ -231,7 +247,12 @@ class CliConnection implements GitConnection {
   }
 
   async *tree(query: TreeQuery): AsyncGenerator<TreeEntry> {
-    const revision = await this.object(query.revision, "tree", query.signal);
+    const revision = await this.resolveRevision(
+      query.revision,
+      "tree",
+      query.resolved,
+      query.signal,
+    );
     const args = [
       "ls-tree",
       "-z",
@@ -257,8 +278,18 @@ class CliConnection implements GitConnection {
   }
 
   async *diff(query: DiffQuery): AsyncGenerator<Change> {
-    const from = await this.object(query.from, "tree", query.signal);
-    const to = await this.object(query.to, "tree", query.signal);
+    const from = await this.resolveRevision(
+      query.from,
+      "tree",
+      query.resolved,
+      query.signal,
+    );
+    const to = await this.resolveRevision(
+      query.to,
+      "tree",
+      query.resolved,
+      query.signal,
+    );
     const args = [
       "diff",
       "--no-ext-diff",
@@ -305,7 +336,12 @@ class CliConnection implements GitConnection {
   }
 
   async *blame(query: BlameQuery): AsyncGenerator<BlameGroup> {
-    const revision = await this.object(query.revision, "commit", query.signal);
+    const revision = await this.resolveRevision(
+      query.revision,
+      "commit",
+      query.resolved,
+      query.signal,
+    );
     const args = [
       "blame",
       "--porcelain",

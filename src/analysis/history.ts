@@ -178,7 +178,7 @@ async function* generateSnapshots(
     if (previous === undefined) {
       const paths: string[] = [];
       for await (const entry of withSignal(
-        repo.tree(commit.oid).recursive(),
+        repo.tree(commit.oid).resolved().recursive(),
         options.signal,
       )) {
         if (entry.type === "blob" && isPathSelected(entry.path, selection))
@@ -190,7 +190,7 @@ async function* generateSnapshots(
       tracked = new Set(paths);
     } else {
       const delta = await withSignal(
-        repo.diff(previous.oid, commit.oid),
+        repo.diff(previous.oid, commit.oid).resolved(),
         options.signal,
       ).all();
       changes = await changesSince(
@@ -272,7 +272,10 @@ async function blobsAt(
   for (let offset = 0; offset < paths.length; offset += TREE_CHUNK_SIZE) {
     const chunk = paths.slice(offset, offset + TREE_CHUNK_SIZE);
     for await (const entry of withSignal(
-      repo.tree(oid).paths(...chunk),
+      repo
+        .tree(oid)
+        .resolved()
+        .paths(...chunk),
       signal,
     ))
       if (entry.type === "blob") blobs.add(entry.path);
@@ -312,7 +315,7 @@ async function blamePaths(
       const path = pending[index]!;
       try {
         const lines = new Map<string, number>();
-        let query = repo.blame(commit.oid, path);
+        let query = repo.blame(commit.oid, path).resolved();
         if (options.ignoreWhitespace) query = query.ignoreWhitespace();
         query = query.signal(controller.signal);
         for await (const group of query)
