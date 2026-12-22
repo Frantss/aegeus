@@ -55,7 +55,15 @@ interface Attribution {
   domain: string;
 }
 
-type FileContribution = Map<Category, Map<string, number>>;
+interface FileContribution {
+  ext: string;
+  dir: string;
+  total: number;
+  cohort: Map<string, number>;
+  author: Map<string, number>;
+  domain: Map<string, number>;
+  sha: Map<string, number>;
+}
 
 export async function buildDatasets(history: History): Promise<Datasets> {
   const attributions = new Map<string, Attribution>();
@@ -68,6 +76,12 @@ export async function buildDatasets(history: History): Promise<Datasets> {
     series.set(category, new Map());
   }
 
+  const cohortKeys = keys.get("cohort")!;
+  const authorKeys = keys.get("author")!;
+  const domainKeys = keys.get("domain")!;
+  const extKeys = keys.get("ext")!;
+  const dirKeys = keys.get("dir")!;
+
   for (const [oid, commit] of history.commits) {
     const attribution = {
       cohort: formatCohort(commit.committedAt),
@@ -75,9 +89,9 @@ export async function buildDatasets(history: History): Promise<Datasets> {
       domain: domainOf(commit.author.email),
     };
     attributions.set(oid, attribution);
-    keys.get("cohort")!.add(attribution.cohort);
-    keys.get("author")!.add(attribution.author);
-    keys.get("domain")!.add(attribution.domain);
+    cohortKeys.add(attribution.cohort);
+    authorKeys.add(attribution.author);
+    domainKeys.add(attribution.domain);
   }
 
   const ts: string[] = [];
@@ -85,25 +99,17 @@ export async function buildDatasets(history: History): Promise<Datasets> {
   const seen = new Set<string>();
   const survival = new Map<string, [number, number][]>();
 
-  const adjust = (category: Category, key: string, delta: number) => {
-    const values = current.get(category)!;
+  const cohortCurrent = current.get("cohort")!;
+  const authorCurrent = current.get("author")!;
+  const domainCurrent = current.get("domain")!;
+  const extCurrent = current.get("ext")!;
+  const dirCurrent = current.get("dir")!;
+  const shaCurrent = current.get("sha")!;
+
+  const adjust = (values: Map<string, number>, key: string, delta: number) => {
     const value = (values.get(key) ?? 0) + delta;
     if (value === 0) values.delete(key);
     else values.set(key, value);
-  };
-
-  const contribute = (
-    contribution: FileContribution,
-    category: Category,
-    key: string,
-    count: number,
-  ) => {
-    let values = contribution.get(category);
-    if (!values) {
-      values = new Map();
-      contribution.set(category, values);
-    }
-    values.set(key, (values.get(key) ?? 0) + count);
   };
 
   for await (const snapshot of history.snapshots) {
@@ -111,36 +117,72 @@ export async function buildDatasets(history: History): Promise<Datasets> {
 
     for (const change of snapshot.changes) {
       const previous = lastFiles.get(change.path);
-      if (previous) {
-        for (const [category, values] of previous) {
-          for (const [key, count] of values) adjust(category, key, -count);
-        }
+      if (previous !== undefined) {
+        adjust(extCurrent, previous.ext, -previous.total);
+        adjust(dirCurrent, previous.dir, -previous.total);
+        for (const [key, count] of previous.cohort)
+          adjust(cohortCurrent, key, -count);
+        for (const [key, count] of previous.author)
+          adjust(authorCurrent, key, -count);
+        for (const [key, count] of previous.domain)
+          adjust(domainCurrent, key, -count);
+        for (const [key, count] of previous.sha)
+          adjust(shaCurrent, key, -count);
         lastFiles.delete(change.path);
       }
       if (change.lines === null) continue;
 
       const ext = splitExtension(change.path)[1];
       const dir = topDirectory(change.path);
-      keys.get("ext")!.add(ext);
-      keys.get("dir")!.add(dir);
+      extKeys.add(ext);
+      dirKeys.add(dir);
 
-      const contribution: FileContribution = new Map();
+      const cohort = new Map<string, number>();
+      const author = new Map<string, number>();
+      const domain = new Map<string, number>();
+      const sha = new Map<string, number>();
+      let total = 0;
+
       for (const [oid, count] of change.lines) {
         if (count <= 0) continue;
-        contribute(contribution, "ext", ext, count);
-        contribute(contribution, "dir", dir, count);
+        total += count;
         const attribution = attributions.get(oid);
-        if (!attribution) continue;
-        contribute(contribution, "cohort", attribution.cohort, count);
-        contribute(contribution, "author", attribution.author, count);
-        contribute(contribution, "domain", attribution.domain, count);
-        contribute(contribution, "sha", oid, count);
+        if (attribution === undefined) continue;
+        cohort.set(
+          attribution.cohort,
+          (cohort.get(attribution.cohort) ?? 0) + count,
+        );
+        author.set(
+          attribution.author,
+          (author.get(attribution.author) ?? 0) + count,
+        );
+        domain.set(
+          attribution.domain,
+          (domain.get(attribution.domain) ?? 0) + count,
+        );
+        sha.set(oid, (sha.get(oid) ?? 0) + count);
         seen.add(oid);
       }
+
+      const contribution: FileContribution = {
+        ext,
+        dir,
+        total,
+        cohort,
+        author,
+        domain,
+        sha,
+      };
       lastFiles.set(change.path, contribution);
-      for (const [category, values] of contribution) {
-        for (const [key, count] of values) adjust(category, key, count);
+
+      if (total > 0) {
+        adjust(extCurrent, ext, total);
+        adjust(dirCurrent, dir, total);
       }
+      for (const [key, count] of cohort) adjust(cohortCurrent, key, count);
+      for (const [key, count] of author) adjust(authorCurrent, key, count);
+      for (const [key, count] of domain) adjust(domainCurrent, key, count);
+      for (const [key, count] of sha) adjust(shaCurrent, key, count);
     }
 
     for (const category of SERIES_CATEGORIES) {
@@ -148,7 +190,7 @@ export async function buildDatasets(history: History): Promise<Datasets> {
       const pointsByKey = series.get(category)!;
       for (const key of keys.get(category)!) {
         let points = pointsByKey.get(key);
-        if (!points) {
+        if (points === undefined) {
           points = new Array(ts.length - 1).fill(0);
           pointsByKey.set(key, points);
         }
@@ -158,12 +200,12 @@ export async function buildDatasets(history: History): Promise<Datasets> {
 
     const seconds = epochSeconds(snapshot.commit.committedAt);
     for (const oid of seen) {
-      let history = survival.get(oid);
-      if (!history) {
-        history = [];
-        survival.set(oid, history);
+      let entries = survival.get(oid);
+      if (entries === undefined) {
+        entries = [];
+        survival.set(oid, entries);
       }
-      history.push([seconds, current.get("sha")!.get(oid) ?? 0]);
+      entries.push([seconds, shaCurrent.get(oid) ?? 0]);
     }
   }
 
@@ -233,12 +275,14 @@ function topDirectory(path: string): string {
 }
 
 function compareCodePoints(left: string, right: string): number {
-  const a = Array.from(left);
-  const b = Array.from(right);
-  const length = Math.min(a.length, b.length);
-  for (let index = 0; index < length; index++) {
-    const difference = a[index].codePointAt(0)! - b[index].codePointAt(0)!;
-    if (difference !== 0) return difference;
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    const a = left.codePointAt(i)!;
+    const b = right.codePointAt(j)!;
+    if (a !== b) return a - b;
+    i += a > 0xffff ? 2 : 1;
+    j += b > 0xffff ? 2 : 1;
   }
-  return a.length - b.length;
+  return left.length - i - (right.length - j);
 }

@@ -1,7 +1,11 @@
 import type { Commit, CommitPatch, DiffHunk, PatchFile } from "../git/driver";
 import type { Repository } from "../git";
 import type { Store } from "../storage";
-import { isPathSelected, type PathSelection } from "./files";
+import {
+  buildDiffPathspecs,
+  isPathSelected,
+  type PathSelection,
+} from "./files";
 import type { FileChange, HistoryOptions, Snapshot } from "./history";
 
 const MAX_DIFF_WORKERS = 4;
@@ -179,74 +183,100 @@ async function blameToLineArray(
   return lines;
 }
 
-async function fetchNonMergePatches(
-  repo: Repository,
-  commits: readonly string[],
-  selection: PathSelection,
-  options: HistoryOptions,
-): Promise<Map<string, CommitPatch>> {
-  const patches = new Map<string, CommitPatch>();
-  if (commits.length === 0) return patches;
-
-  const workerCount = Math.min(
-    Math.max(1, Math.floor(options.workers)),
-    MAX_DIFF_WORKERS,
-    commits.length,
-  );
-  const buckets: string[][] = Array.from({ length: workerCount }, () => []);
-  for (let i = 0; i < commits.length; i++) {
-    buckets[i % workerCount]!.push(commits[i]!);
-  }
-
-  const pathFilter = (path: string) => isPathSelected(path, selection);
-
-  await Promise.all(
-    buckets.map(async (bucket) => {
-      if (bucket.length === 0) return;
-      for await (const patch of repo.diffTrees({
-        commits: bucket,
-        withHunks: true,
-        detectRenames: true,
-        ignoreWhitespace: options.ignoreWhitespace,
-        pathFilter,
-        ...(options.signal === undefined ? {} : { signal: options.signal }),
-      })) {
-        patches.set(patch.commit, patch);
-      }
-    }),
-  );
-
-  return patches;
-}
-
-async function fetchMergeRawChanges(
+async function fetchAllPatches(
   repo: Repository,
   commits: ReadonlyMap<string, Commit>,
+  nonMerges: readonly string[],
   merges: readonly string[],
-  signal?: AbortSignal,
-): Promise<Map<string, CommitPatch>> {
-  const patches = new Map<string, CommitPatch>();
-  if (merges.length === 0) return patches;
+  selection: PathSelection,
+  options: HistoryOptions,
+): Promise<{
+  nonMergePatches: Map<string, CommitPatch>;
+  mergeRawPatches: Map<string, CommitPatch>;
+  prefetchedMergeDiffs: Map<string, Map<string, PatchFile>[]>;
+}> {
+  const nonMergePatches = new Map<string, CommitPatch>();
+  const mergeRawPatches = new Map<string, CommitPatch>();
+  const prefetchedMergeDiffs = new Map<string, Map<string, PatchFile>[]>();
 
-  const pairs: [string, string][] = [];
-  for (const oid of merges) {
-    const firstParent = commits.get(oid)!.parents[0];
-    if (firstParent !== undefined && commits.has(firstParent)) {
-      pairs.push([oid, firstParent]);
+  const maxWorkers = Math.min(
+    Math.max(1, Math.floor(options.workers)),
+    MAX_DIFF_WORKERS,
+  );
+  const pathspecs = buildDiffPathspecs(selection);
+  const pathFilter = (path: string) => isPathSelected(path, selection);
+
+  const tasks: (() => Promise<void>)[] = [];
+
+  if (merges.length > 0) {
+    tasks.push(async () => {
+      const pairs: [string, string][] = [];
+      for (const oid of merges) {
+        const firstParent = commits.get(oid)!.parents[0];
+        if (firstParent !== undefined && commits.has(firstParent)) {
+          pairs.push([oid, firstParent]);
+        }
+      }
+      if (pairs.length === 0) return;
+      for await (const patch of repo.diffTrees({
+        pairs,
+        withHunks: false,
+        detectRenames: false,
+        ...(pathspecs.length > 0 ? { pathspecs } : {}),
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+      })) {
+        mergeRawPatches.set(patch.commit, patch);
+      }
+    });
+
+    tasks.push(async () => {
+      const result = await prefetchMergeConflictDiffs(
+        repo,
+        commits,
+        merges,
+        selection,
+        options,
+      );
+      for (const [k, v] of result) prefetchedMergeDiffs.set(k, v);
+    });
+  }
+
+  if (nonMerges.length > 0) {
+    const bucketCount = Math.min(maxWorkers, nonMerges.length);
+    const buckets: string[][] = Array.from({ length: bucketCount }, () => []);
+    for (let i = 0; i < nonMerges.length; i++) {
+      buckets[i % bucketCount]!.push(nonMerges[i]!);
+    }
+    for (const bucket of buckets) {
+      tasks.push(async () => {
+        for await (const patch of repo.diffTrees({
+          commits: bucket,
+          withHunks: true,
+          detectRenames: true,
+          ignoreWhitespace: options.ignoreWhitespace,
+          ...(pathspecs.length > 0 ? { pathspecs } : {}),
+          pathFilter,
+          ...(options.signal === undefined ? {} : { signal: options.signal }),
+        })) {
+          nonMergePatches.set(patch.commit, patch);
+        }
+      });
     }
   }
-  if (pairs.length === 0) return patches;
 
-  for await (const patch of repo.diffTrees({
-    pairs,
-    withHunks: false,
-    detectRenames: false,
-    ...(signal === undefined ? {} : { signal }),
-  })) {
-    patches.set(patch.commit, patch);
-  }
+  let cursor = 0;
+  const runWorker = async () => {
+    for (;;) {
+      const index = cursor++;
+      if (index >= tasks.length) return;
+      await tasks[index]!();
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(maxWorkers, tasks.length) }, runWorker),
+  );
 
-  return patches;
+  return { nonMergePatches, mergeRawPatches, prefetchedMergeDiffs };
 }
 
 function applyMergeParentGaps(
@@ -506,16 +536,8 @@ export async function* collectForwardSnapshots(
     else merges.push(oid);
   }
 
-  const [mergeRawPatches, prefetchedMergeDiffs] = await Promise.all([
-    fetchMergeRawChanges(repo, commits, merges, options.signal),
-    prefetchMergeConflictDiffs(repo, commits, merges, selection, options),
-  ]);
-  const nonMergePatches = await fetchNonMergePatches(
-    repo,
-    nonMerges,
-    selection,
-    options,
-  );
+  const { nonMergePatches, mergeRawPatches, prefetchedMergeDiffs } =
+    await fetchAllPatches(repo, commits, nonMerges, merges, selection, options);
 
   const sampleSet = new Set(samples.map((sample) => sample.oid));
   const stateByCommit = new Map<string, TreeState>();
