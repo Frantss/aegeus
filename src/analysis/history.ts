@@ -1,5 +1,6 @@
 import type { Change, Commit } from "../git/driver";
 import type { Repository } from "../git";
+import type { Store } from "../storage";
 import { isPathSelected, type PathSelection } from "./files";
 
 export interface HistoryOptions {
@@ -45,19 +46,28 @@ export async function analyzeHistory(
   repo: Repository,
   options: HistoryOptions,
 ): Promise<History> {
-  if (!Number.isFinite(options.interval) || options.interval < 0)
-    throw new RangeError("Expected a nonnegative interval in seconds");
-  if (!Number.isFinite(options.workers) || options.workers < 1)
-    throw new RangeError("Expected at least one blame worker");
-  options.signal?.throwIfAborted();
+  return buildHistory(repo, options);
+}
 
+export async function collectHistoryWithStore(
+  repo: Repository,
+  store: Store,
+  options: HistoryOptions,
+): Promise<History> {
+  return buildHistory(repo, options, store);
+}
+
+async function buildHistory(
+  repo: Repository,
+  options: HistoryOptions,
+  store?: Store,
+): Promise<History> {
+  validateHistoryOptions(options);
   const tip = await repo.resolve(`${options.ref}^{commit}`);
-  const commits = new Map<string, Commit>();
-  for await (const commit of withSignal(
-    repo.commits().from(tip),
-    options.signal,
-  ))
-    commits.set(commit.oid, commit);
+  const commits =
+    store === undefined
+      ? await collectRepositoryCommits(repo, tip, options.signal)
+      : await ensureCommits(repo, store, tip, options.signal);
   if (!commits.has(tip))
     throw new Error(`Commit ${tip} is not reachable from ${options.ref}`);
 
@@ -67,8 +77,69 @@ export async function analyzeHistory(
       repo,
       sampleFirstParent(commits, tip, options.interval),
       options,
+      store,
     ),
   };
+}
+
+function validateHistoryOptions(options: HistoryOptions): void {
+  if (!Number.isFinite(options.interval) || options.interval < 0)
+    throw new RangeError("Expected a nonnegative interval in seconds");
+  if (!Number.isFinite(options.workers) || options.workers < 1)
+    throw new RangeError("Expected at least one blame worker");
+  options.signal?.throwIfAborted();
+}
+
+async function collectRepositoryCommits(
+  repo: Repository,
+  tip: string,
+  signal?: AbortSignal,
+): Promise<Map<string, Commit>> {
+  const commits = new Map<string, Commit>();
+  for await (const commit of withSignal(repo.commits().from(tip), signal))
+    commits.set(commit.oid, commit);
+  return commits;
+}
+
+export async function ensureCommits(
+  repo: Repository,
+  store: Store,
+  tip: string,
+  signal?: AbortSignal,
+): Promise<Map<string, Commit>> {
+  const stored = storedCommits(store, tip, signal);
+  if (stored !== undefined) return stored;
+
+  const commits = new Map<string, Commit>();
+  const missing: Commit[] = [];
+  for await (const commit of withSignal(repo.commits().from(tip), signal)) {
+    if (commits.has(commit.oid)) continue;
+    const persisted = store.getCommit(commit.oid);
+    commits.set(commit.oid, persisted ?? commit);
+    if (persisted === undefined) missing.push(commit);
+  }
+  if (missing.length > 0) store.putCommits(missing);
+  return commits;
+}
+
+function storedCommits(
+  store: Store,
+  tip: string,
+  signal?: AbortSignal,
+): Map<string, Commit> | undefined {
+  const commits = new Map<string, Commit>();
+  const pending = [tip];
+  while (pending.length > 0) {
+    signal?.throwIfAborted();
+    const oid = pending.pop()!;
+    if (commits.has(oid)) continue;
+    const commit = store.getCommit(oid);
+    if (commit === undefined) return undefined;
+    commits.set(oid, commit);
+    for (const parent of commit.parents)
+      if (!commits.has(parent)) pending.push(parent);
+  }
+  return commits;
 }
 
 function sampleFirstParent(
@@ -96,6 +167,7 @@ async function* generateSnapshots(
   repo: Repository,
   samples: readonly Commit[],
   options: HistoryOptions,
+  store?: Store,
 ): AsyncGenerator<Snapshot> {
   const selection: PathSelection = options;
   let tracked = new Set<string>();
@@ -113,7 +185,7 @@ async function* generateSnapshots(
           paths.push(entry.path);
       }
       paths.sort();
-      const lines = await blamePaths(repo, commit, paths, options);
+      const lines = await blamePaths(repo, commit, paths, options, store);
       changes = paths.map((path) => ({ path, lines: lines.get(path)! }));
       tracked = new Set(paths);
     } else {
@@ -128,6 +200,7 @@ async function* generateSnapshots(
         tracked,
         selection,
         options,
+        store,
       );
     }
     previous = commit;
@@ -142,6 +215,7 @@ async function changesSince(
   tracked: Set<string>,
   selection: PathSelection,
   options: HistoryOptions,
+  store?: Store,
 ): Promise<FileChange[]> {
   const additions = new Set<string>();
   const removals = new Set<string>();
@@ -155,7 +229,19 @@ async function changesSince(
     if (isPathSelected(change.path, selection)) additions.add(change.path);
   }
 
-  const blobs = await blobsAt(repo, commit.oid, [...additions], options.signal);
+  const blobs = new Set<string>();
+  const unknown: string[] = [];
+  for (const path of additions) {
+    if (
+      store?.getBlame(commit.oid, path, options.ignoreWhitespace) !== undefined
+    )
+      blobs.add(path);
+    else unknown.push(path);
+  }
+  if (unknown.length > 0) {
+    for (const path of await blobsAt(repo, commit.oid, unknown, options.signal))
+      blobs.add(path);
+  }
   const paths: string[] = [];
   for (const path of additions) {
     if (blobs.has(path)) paths.push(path);
@@ -163,7 +249,7 @@ async function changesSince(
   }
   paths.sort();
 
-  const lines = await blamePaths(repo, commit, paths, options);
+  const lines = await blamePaths(repo, commit, paths, options, store);
   const changes: FileChange[] = [];
   for (const path of removals) {
     changes.push({ path, lines: null });
@@ -199,10 +285,19 @@ async function blamePaths(
   commit: Commit,
   paths: readonly string[],
   options: HistoryOptions,
+  store?: Store,
 ): Promise<Map<string, Map<string, number>>> {
   const results = new Map<string, Map<string, number>>();
   options.signal?.throwIfAborted();
   if (paths.length === 0) return results;
+
+  const pending: string[] = [];
+  for (const path of paths) {
+    const cached = store?.getBlame(commit.oid, path, options.ignoreWhitespace);
+    if (cached !== undefined) results.set(path, new Map(cached));
+    else pending.push(path);
+  }
+  if (pending.length === 0) return results;
 
   const controller = new AbortController();
   const forwardAbort = () => controller.abort(options.signal?.reason);
@@ -213,8 +308,8 @@ async function blamePaths(
   const work = async () => {
     while (failure === undefined) {
       const index = cursor++;
-      if (index >= paths.length) return;
-      const path = paths[index]!;
+      if (index >= pending.length) return;
+      const path = pending[index]!;
       try {
         const lines = new Map<string, number>();
         let query = repo.blame(commit.oid, path);
@@ -226,6 +321,7 @@ async function blamePaths(
             (lines.get(group.commit) ?? 0) + group.lineCount,
           );
         results.set(path, lines);
+        store?.putBlame(commit.oid, path, options.ignoreWhitespace, lines);
       } catch (error) {
         if (failure === undefined) {
           failure = { error };
@@ -238,7 +334,7 @@ async function blamePaths(
 
   const workerCount = Math.min(
     Math.max(1, Math.floor(options.workers)),
-    paths.length,
+    pending.length,
   );
   try {
     await Promise.all(Array.from({ length: workerCount }, work));
