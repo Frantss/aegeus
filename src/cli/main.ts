@@ -7,6 +7,9 @@ import { buildDatasets } from "../analysis/datasets";
 import { analyzeHistory, type HistoryOptions } from "../analysis/history";
 import { collectChanges, collectHistory } from "../collectors";
 import { openRepository } from "../git";
+import { DEFAULT_INTELLIGENCE_CONFIG } from "../insights/contracts";
+import { runInsight } from "../insights/run";
+import type { ChangeScope } from "../insights/scope";
 import {
   DATASET_KEYS,
   parseCommand,
@@ -20,6 +23,12 @@ import {
   type ServeCommand,
 } from "./args";
 import { openDatabase, resolveDatabasePath } from "./database";
+import {
+  formatInsightCoverage,
+  formatInspectReport,
+  resolveRepositoryRoot,
+  serializeJson,
+} from "./intelligence";
 import {
   emptyHistory,
   raceAbort,
@@ -148,8 +157,12 @@ interface Insight {
   readonly count: number;
 }
 
+type LegacyInspectCommand = InspectCommand & {
+  readonly action: "hotspots" | "coupling";
+};
+
 async function computeInsights(
-  command: InspectCommand,
+  command: LegacyInspectCommand,
   signal: AbortSignal,
 ): Promise<Insight[]> {
   const repo = await raceAbort(signal, openRepository(command.path));
@@ -387,16 +400,75 @@ async function report(command: ReportCommand): Promise<number> {
   });
 }
 
+function scopeOf(command: InspectCommand): ChangeScope | undefined {
+  if (command.staged === true) return { kind: "staged" };
+  if (command.worktree === true) return { kind: "worktree" };
+  if (command.base !== undefined) {
+    return { kind: "ref", base: command.base, target: command.ref };
+  }
+  return undefined;
+}
+
+async function computeIntelligenceReport(
+  command: InspectCommand,
+  signal: AbortSignal,
+) {
+  const root = await resolveRepositoryRoot(command.path, signal);
+  throwIfAborted(signal);
+  const databasePath = await resolveDatabasePath(command.path, command, signal);
+  await using store = await openDatabase(databasePath);
+  throwIfAborted(signal);
+  const scope = scopeOf(command);
+  return await runInsight({
+    root,
+    action: command.action as Parameters<typeof runInsight>[0]["action"],
+    ref: command.ref,
+    selection: {
+      include: command.include ?? [],
+      exclude: command.exclude ?? [],
+      allFiles: command.allFiles ?? false,
+    },
+    ignoreWhitespace: command.ignoreWhitespace ?? false,
+    config: command.config ?? DEFAULT_INTELLIGENCE_CONFIG,
+    store,
+    signal,
+    ...(command.workers === undefined ? {} : { workers: command.workers }),
+    ...(command.by === undefined ? {} : { by: command.by }),
+    ...(command.file === undefined ? {} : { path: command.file }),
+    ...(scope === undefined ? {} : { scope }),
+  });
+}
+
 async function inspect(command: InspectCommand): Promise<number> {
+  if (command.action === "hotspots" || command.action === "coupling") {
+    const legacy = command as LegacyInspectCommand;
+    return withInterrupt(async (signal) => {
+      const entries = await computeInsights(legacy, signal);
+      throwIfAborted(signal);
+      if (legacy.json) {
+        process.stdout.write(`${JSON.stringify(entries, null, 2)}\n`);
+      } else {
+        let output = "";
+        for (const entry of entries)
+          output += `${entry.count}\t${entry.path}\n`;
+        process.stdout.write(output);
+      }
+      return 0;
+    });
+  }
   return withInterrupt(async (signal) => {
-    const entries = await computeInsights(command, signal);
+    const report = await computeIntelligenceReport(command, signal);
     throwIfAborted(signal);
+    const limited =
+      command.limit === undefined
+        ? report
+        : { ...report, items: report.items.slice(0, command.limit) };
     if (command.json) {
-      process.stdout.write(`${JSON.stringify(entries, null, 2)}\n`);
+      process.stdout.write(`${serializeJson(limited)}\n`);
     } else {
-      let output = "";
-      for (const entry of entries) output += `${entry.count}\t${entry.path}\n`;
-      process.stdout.write(output);
+      process.stdout.write(formatInspectReport(limited));
+      if (!command.quiet)
+        process.stderr.write(formatInsightCoverage(report, command.by));
     }
     return 0;
   });
