@@ -141,8 +141,9 @@ console.log(JSON.stringify(snapshots));
       .map((line) => {
         const args = line.split(" ");
         expect(args[0]).toBe("--no-pager");
-        expect(args[1]).toBe("--literal-pathspecs");
-        return args[2]!;
+        if (args[1] === "--literal-pathspecs") return args[2]!;
+        expect(args[1]).toBe("diff-tree");
+        return args[1]!;
       });
     const counts = new Map<string, number>();
     for (const command of commands)

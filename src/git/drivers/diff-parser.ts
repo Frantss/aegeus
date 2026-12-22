@@ -264,6 +264,8 @@ export async function* streamDiffTrees(
   if (inputLines.length === 0) return;
 
   const withHunks = query.withHunks === true;
+  const hasPathspecs =
+    query.pathspecs !== undefined && query.pathspecs.length > 0;
   const args = [
     "diff-tree",
     "--stdin",
@@ -280,18 +282,19 @@ export async function* streamDiffTrees(
     ...(withHunks ? ["-p", "-U0", "--text"] : []),
     ...(withHunks && query.ignoreWhitespace ? ["-w"] : []),
     "--format====COMMIT %H",
+    ...(hasPathspecs ? ["--", ...query.pathspecs!] : []),
   ];
 
   const stdinPayload = `${inputLines.join("\n")}\n`;
-  const child = Bun.spawn(
-    ["git", "--no-pager", "--literal-pathspecs", ...args],
-    {
-      cwd,
-      stdin: new Blob([stdinPayload]),
-      stdout: "pipe",
-      stderr: "pipe",
-    },
-  );
+  const gitArgs = hasPathspecs
+    ? ["git", "--no-pager", ...args]
+    : ["git", "--no-pager", "--literal-pathspecs", ...args];
+  const child = Bun.spawn(gitArgs, {
+    cwd,
+    stdin: new Blob([stdinPayload]),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
 
   const stdoutReader = child.stdout.getReader();
   const stderrReader = child.stderr.getReader();

@@ -99,6 +99,7 @@ export interface DiffTreesQuery extends QueryOptions {
   readonly detectRenames?: boolean;
   readonly ignoreWhitespace?: boolean;
   readonly firstParent?: boolean;
+  readonly pathspecs?: readonly string[];
   readonly pathFilter?: (path: string, previousPath?: string) => boolean;
 }
 export interface CombinedMergeFilesQuery extends QueryOptions {

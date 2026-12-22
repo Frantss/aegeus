@@ -123,6 +123,70 @@ export interface PathSelection {
   readonly allFiles: boolean;
 }
 
+const EXCLUDED_NON_SOURCE_EXTENSIONS = [
+  "json",
+  "lock",
+  "md",
+  "txt",
+  "svg",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "ico",
+  "woff",
+  "woff2",
+  "ttf",
+  "eot",
+  "otf",
+  "pdf",
+  "zip",
+  "gz",
+  "tar",
+  "mp4",
+  "mp3",
+  "wav",
+  "snap",
+  "map",
+  "csv",
+  "tsv",
+  "xml",
+  "yml",
+  "yaml",
+  "html",
+  "htm",
+  "wasm",
+  "bin",
+  "exe",
+  "dll",
+  "so",
+  "dylib",
+  "pyc",
+  "class",
+  "jar",
+] as const;
+
+export function buildDiffPathspecs(selection: PathSelection): string[] {
+  const excludes: string[] = [];
+  if (!selection.allFiles) {
+    for (const ext of EXCLUDED_NON_SOURCE_EXTENSIONS) {
+      excludes.push(`:(exclude,icase)*.${ext}`);
+    }
+  }
+  for (const pattern of selection.exclude) {
+    if (
+      pattern !== "" &&
+      !pattern.startsWith(":") &&
+      !pattern.includes("\0") &&
+      !pattern.includes("!")
+    ) {
+      excludes.push(`:(glob,exclude)${pattern}`);
+    }
+  }
+  return excludes.length === 0 ? [] : [".", ...excludes];
+}
+
 export function isPathSelected(
   path: string,
   selection: PathSelection,
