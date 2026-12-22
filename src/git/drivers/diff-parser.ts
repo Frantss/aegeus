@@ -277,7 +277,9 @@ export async function* streamDiffTrees(
     "--no-ext-diff",
     "--no-textconv",
     "--no-color",
-    query.detectRenames ? "-M" : "--no-renames",
+    ...(query.detectCopies
+      ? ["-M", "-C", "-l0"]
+      : [query.detectRenames ? "-M" : "--no-renames"]),
     ...(query.firstParent ? ["-m", "--first-parent"] : []),
     ...(withHunks ? ["-p", "-U0", "--text"] : []),
     ...(withHunks && query.ignoreWhitespace ? ["-w"] : []),
