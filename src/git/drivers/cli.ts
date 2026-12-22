@@ -3,8 +3,10 @@ import type {
   BlameQuery,
   Change,
   Commit,
+  CommitFileChanges,
   CommitQuery,
   DiffQuery,
+  FileChangesQuery,
   GitConnection,
   GitDriver,
   QueryOptions,
@@ -95,6 +97,76 @@ class CliConnection implements GitConnection {
       }
     }
     if (fields.length) throw new Error("Incomplete git log record");
+  }
+
+  async *fileChanges(
+    query: FileChangesQuery,
+  ): AsyncGenerator<CommitFileChanges> {
+    const tip = await this.object(query.tip, "commit", query.signal);
+    const exclude =
+      query.exclude === undefined
+        ? undefined
+        : await this.object(query.exclude, "commit", query.signal);
+    const args = [
+      "log",
+      "-z",
+      "--no-decorate",
+      "--no-show-signature",
+      "--encoding=UTF-8",
+      "--first-parent",
+      "--diff-merges=first-parent",
+      "--no-renames",
+      "--name-only",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-color",
+      "--no-relative",
+      "--format=%x00%H",
+      tip,
+    ];
+    if (exclude !== undefined) args.push(`^${exclude}`);
+    args.push("--");
+
+    let state: "marker" | "commit" | "paths" = "marker";
+    let commit = "";
+    let paths: string[] = [];
+    let firstPath = false;
+    for await (const record of gitRecords(this.cwd, args, "\0", query.signal)) {
+      if (state === "marker") {
+        if (record !== "") throw new Error("Invalid git log record");
+        state = "commit";
+        continue;
+      }
+      if (state === "commit") {
+        if (record === "") throw new Error("Invalid git log record");
+        commit = record;
+        paths = [];
+        firstPath = true;
+        state = "paths";
+        continue;
+      }
+      if (record === "") {
+        query.signal?.throwIfAborted();
+        yield { commit, paths };
+        query.signal?.throwIfAborted();
+        state = "commit";
+        continue;
+      }
+      if (firstPath) {
+        if (!record.startsWith("\n")) throw new Error("Invalid git log record");
+        paths.push(record.slice(1));
+        firstPath = false;
+      } else {
+        paths.push(record);
+      }
+    }
+    if (state === "paths") {
+      query.signal?.throwIfAborted();
+      yield { commit, paths };
+      query.signal?.throwIfAborted();
+    } else if (state === "commit") {
+      throw new Error("Incomplete git log record");
+    }
   }
 
   async *refs(query: QueryOptions): AsyncGenerator<Reference> {

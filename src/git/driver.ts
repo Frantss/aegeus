@@ -42,6 +42,16 @@ export interface CommitQuery extends QueryOptions {
   readonly limit?: number;
   readonly paths?: readonly string[];
 }
+export interface FileChangesOptions extends QueryOptions {
+  readonly exclude?: string;
+}
+export interface FileChangesQuery extends FileChangesOptions {
+  readonly tip: string;
+}
+export interface CommitFileChanges {
+  readonly commit: string;
+  readonly paths: string[];
+}
 export interface TreeQuery extends QueryOptions {
   readonly revision: string;
   readonly recursive?: boolean;
@@ -63,6 +73,7 @@ export interface BlameQuery extends QueryOptions {
 export interface GitConnection extends AsyncDisposable {
   resolve(revision: string): Promise<string>;
   commits(query: CommitQuery): AsyncIterable<Commit>;
+  fileChanges?(query: FileChangesQuery): AsyncIterable<CommitFileChanges>;
   refs(query: QueryOptions): AsyncIterable<Reference>;
   tree(query: TreeQuery): AsyncIterable<TreeEntry>;
   diff(query: DiffQuery): AsyncIterable<Change>;

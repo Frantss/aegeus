@@ -3,8 +3,11 @@ import type {
   BlameQuery,
   Change,
   Commit,
+  CommitFileChanges,
   CommitQuery,
   DiffQuery,
+  FileChangesOptions,
+  FileChangesQuery,
   GitConnection,
   QueryOptions,
   Reference,
@@ -127,6 +130,45 @@ class Blame extends Rows<BlameGroup, BlameQuery> {
   }
 }
 
+async function* fallbackFileChanges(
+  connection: GitConnection,
+  query: FileChangesQuery,
+): AsyncGenerator<CommitFileChanges> {
+  const { tip, exclude, signal } = query;
+  signal?.throwIfAborted();
+  for await (const commit of connection.commits({
+    from: [tip],
+    ...(exclude === undefined ? {} : { exclude: [exclude] }),
+    firstParent: true,
+    ...(signal === undefined ? {} : { signal }),
+  })) {
+    signal?.throwIfAborted();
+    const paths: string[] = [];
+    if (commit.parents.length === 0) {
+      for await (const entry of connection.tree({
+        revision: commit.oid,
+        recursive: true,
+        ...(signal === undefined ? {} : { signal }),
+      })) {
+        if (entry.type !== "tree") paths.push(entry.path);
+      }
+    } else {
+      for await (const change of connection.diff({
+        from: commit.parents[0]!,
+        to: commit.oid,
+        detectRenames: false,
+        ...(signal === undefined ? {} : { signal }),
+      })) {
+        paths.push(change.path);
+        if (change.previousPath !== undefined) paths.push(change.previousPath);
+      }
+    }
+    signal?.throwIfAborted();
+    yield { commit: commit.oid, paths };
+    signal?.throwIfAborted();
+  }
+}
+
 export class Repository implements AsyncDisposable {
   constructor(private readonly connection: GitConnection) {}
 
@@ -135,6 +177,15 @@ export class Repository implements AsyncDisposable {
   }
   commits() {
     return new Commits((query) => this.connection.commits(query), {});
+  }
+  fileChanges(
+    tip: string,
+    options: FileChangesOptions = {},
+  ): AsyncIterable<CommitFileChanges> {
+    const query: FileChangesQuery = { tip, ...options };
+    return this.connection.fileChanges
+      ? this.connection.fileChanges(query)
+      : fallbackFileChanges(this.connection, query);
   }
   refs() {
     return new Refs((query) => this.connection.refs(query), {});
