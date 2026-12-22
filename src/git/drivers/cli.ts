@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import type {
   BlameGroup,
   BlameQuery,
@@ -46,6 +48,49 @@ class CliConnection implements GitConnection {
 
   resolve(revision: string) {
     return this.object(revision, "object");
+  }
+
+  async isHistoryCacheable(query: QueryOptions = {}): Promise<boolean> {
+    const { signal } = query;
+    signal?.throwIfAborted();
+    const shallow = await output(
+      this.cwd,
+      ["rev-parse", "--is-shallow-repository"],
+      signal,
+    );
+    if (shallow === "true") return false;
+    if (await this.hasGrafts(signal)) return false;
+    const replacements = await output(
+      this.cwd,
+      ["for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/"],
+      signal,
+    );
+    return replacements === "";
+  }
+
+  private async hasGrafts(signal?: AbortSignal): Promise<boolean> {
+    const gitPath = await output(
+      this.cwd,
+      ["rev-parse", "--git-path", "info/grafts"],
+      signal,
+    );
+    if (gitPath === "") return false;
+    let text: string;
+    try {
+      text = await readFile(resolve(this.cwd, gitPath), {
+        encoding: "utf8",
+        ...(signal === undefined ? {} : { signal }),
+      });
+    } catch (error) {
+      signal?.throwIfAborted();
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+    signal?.throwIfAborted();
+    return text.split(/\r?\n/).some((line) => {
+      const trimmed = line.trim();
+      return trimmed !== "" && !trimmed.startsWith("#");
+    });
   }
 
   async *commits(query: CommitQuery): AsyncGenerator<Commit> {

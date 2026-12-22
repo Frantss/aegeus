@@ -175,6 +175,13 @@ export class Repository implements AsyncDisposable {
   resolve(revision = "HEAD") {
     return this.connection.resolve(revision);
   }
+  isHistoryCacheable(signal?: AbortSignal): Promise<boolean> {
+    if (this.connection.isHistoryCacheable === undefined)
+      return Promise.resolve(true);
+    return this.connection.isHistoryCacheable(
+      signal === undefined ? {} : { signal },
+    );
+  }
   commits() {
     return new Commits((query) => this.connection.commits(query), {});
   }

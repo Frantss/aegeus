@@ -74,6 +74,7 @@ export interface GitConnection extends AsyncDisposable {
   resolve(revision: string): Promise<string>;
   commits(query: CommitQuery): AsyncIterable<Commit>;
   fileChanges?(query: FileChangesQuery): AsyncIterable<CommitFileChanges>;
+  isHistoryCacheable?(query: QueryOptions): Promise<boolean>;
   refs(query: QueryOptions): AsyncIterable<Reference>;
   tree(query: TreeQuery): AsyncIterable<TreeEntry>;
   diff(query: DiffQuery): AsyncIterable<Change>;

@@ -519,21 +519,32 @@ test("handles shallow repository boundaries", async () =>
     await collectSnapshots(
       await collectHistory(repo.repository, store.store, options),
     );
-    expect(repo.counts.commits).toBe(0);
-    expect(repo.counts.blame).toBe(0);
+    expect(repo.counts.commits).toBe(1);
+    expect(repo.counts.blame).toBe(2);
     expect(store.writtenCommits).toEqual([]);
+    expect(store.writtenChanges).toEqual([]);
+    expect(store.writtenBlames).toEqual([]);
 
-    await collectChanges(repo.repository, store.store, { ref: "main" });
-    expect(store.store.hasChanges(c1)).toBe(true);
-    expect(store.store.hasChanges(c2)).toBe(true);
-    expect(commitOids(store.store.changes(c2))).toEqual(new Set([c1, c2]));
+    const shallowIndex = await collectChanges(repo.repository, store.store, {
+      ref: "main",
+    });
+    expect(shallowIndex.filesOf(c1)).toEqual(["a.py"]);
+    expect(shallowIndex.filesOf(c2)).toEqual(["b.py"]);
+    expect(store.writtenChanges).toEqual([]);
+    expect(store.store.hasChanges(c1)).toBe(false);
+    expect(store.store.hasChanges(c2)).toBe(false);
+    expect([...store.store.changes(c2)]).toEqual([]);
 
     await writeFile(join(shallow, "c.py"), "c\n");
     const c3 = commit(shallow, "new", "2024-01-04T00:00:00Z");
     repo.reset();
-    await collectChanges(repo.repository, store.store, { ref: "main" });
-    expect(repo.fileChangeQueries).toEqual([{ tip: c3, exclude: c2 }]);
-    expect(store.store.hasChanges(c3)).toBe(true);
+    const appended = await collectChanges(repo.repository, store.store, {
+      ref: "main",
+    });
+    expect(repo.fileChangeQueries).toEqual([{ tip: c3 }]);
+    expect(appended.filesOf(c3)).toEqual(["c.py"]);
+    expect(store.writtenChanges).toEqual([]);
+    expect(store.store.hasChanges(c3)).toBe(false);
   }));
 
 test("recovers from failed blame and change collections", async () =>
