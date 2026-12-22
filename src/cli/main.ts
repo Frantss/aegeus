@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import packageJson from "../../package.json" with { type: "json" };
-import { analyzeHistory } from "../analysis/history";
 import { buildDatasets } from "../analysis/datasets";
+import type { HistoryOptions } from "../analysis/history";
+import { collectChanges, collectHistory } from "../collectors";
 import { openRepository } from "../git";
 import {
   DATASET_KEYS,
@@ -14,9 +15,17 @@ import {
   type AnalyzeCommand,
   type Command,
   type DatasetKey,
+  type InspectCommand,
   type ReportCommand,
   type ServeCommand,
 } from "./args";
+import { openDatabase, resolveDatabasePath } from "./database";
+import {
+  emptyHistory,
+  raceAbort,
+  resolveOptionalTip,
+  throwIfAborted,
+} from "./repository";
 
 const rawVersion: unknown = Reflect.get(packageJson, "version");
 const version = typeof rawVersion === "string" ? rawVersion : "0.0.0";
@@ -39,6 +48,8 @@ interface AnalysisOptions {
   readonly ignoreWhitespace: boolean;
   readonly workers: number;
   readonly allFiles: boolean;
+  readonly database?: string;
+  readonly noCache: boolean;
 }
 
 interface Analysis {
@@ -49,35 +60,6 @@ interface Analysis {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function abortError(signal: AbortSignal): Error {
-  if (signal.reason instanceof Error) return signal.reason;
-  const error = new Error("Interrupted");
-  error.name = "AbortError";
-  return error;
-}
-
-function throwIfAborted(signal: AbortSignal): void {
-  if (signal.aborted) throw abortError(signal);
-}
-
-function raceAbort<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
-  if (signal.aborted) return Promise.reject(abortError(signal));
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(abortError(signal));
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(value);
-      },
-      (error) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
 }
 
 function labelCount(dataset: { labels?: unknown }): number {
@@ -104,7 +86,22 @@ async function computeAnalysis(
 ): Promise<Analysis> {
   const repo = await raceAbort(signal, openRepository(command.path));
   try {
-    const history = await analyzeHistory(repo, {
+    const databasePath = await resolveDatabasePath(
+      command.path,
+      command,
+      signal,
+    );
+    await using store = await openDatabase(databasePath);
+    throwIfAborted(signal);
+
+    const tip = await resolveOptionalTip(repo, command.ref, signal);
+    if (tip === undefined) {
+      const datasets = await buildDatasets(emptyHistory());
+      throwIfAborted(signal);
+      return { datasets, commits: 0, snapshots: 0 };
+    }
+
+    const historyOptions: HistoryOptions = {
       ref: command.ref,
       interval: command.interval,
       include: command.include,
@@ -113,7 +110,8 @@ async function computeAnalysis(
       workers: command.workers,
       allFiles: command.allFiles,
       signal,
-    });
+    };
+    const history = await collectHistory(repo, store, historyOptions);
     throwIfAborted(signal);
 
     let snapshots = 0;
@@ -129,6 +127,50 @@ async function computeAnalysis(
     );
     throwIfAborted(signal);
     return { datasets, commits: history.commits.size, snapshots };
+  } finally {
+    await repo[Symbol.asyncDispose]();
+  }
+}
+
+interface Insight {
+  readonly path: string;
+  readonly count: number;
+}
+
+async function computeInsights(
+  command: InspectCommand,
+  signal: AbortSignal,
+): Promise<Insight[]> {
+  const repo = await raceAbort(signal, openRepository(command.path));
+  try {
+    const databasePath = await resolveDatabasePath(
+      command.path,
+      command,
+      signal,
+    );
+    await using store = await openDatabase(databasePath);
+    throwIfAborted(signal);
+
+    const tip = await resolveOptionalTip(repo, command.ref, signal);
+    if (tip === undefined) return [];
+
+    const index = await collectChanges(repo, store, {
+      ref: command.ref,
+      signal,
+    });
+    throwIfAborted(signal);
+    const entries =
+      command.action === "coupling"
+        ? (() => {
+            if (command.file === undefined)
+              throw new Error("Missing coupling file");
+            return index.coupling(command.file, command.limit);
+          })()
+        : index.hotspots(command.limit);
+    return entries.map((entry) => ({
+      path: entry.path,
+      count: entry.count,
+    }));
   } finally {
     await repo[Symbol.asyncDispose]();
   }
@@ -320,6 +362,21 @@ async function report(command: ReportCommand): Promise<number> {
   });
 }
 
+async function inspect(command: InspectCommand): Promise<number> {
+  return withInterrupt(async (signal) => {
+    const entries = await computeInsights(command, signal);
+    throwIfAborted(signal);
+    if (command.json) {
+      process.stdout.write(`${JSON.stringify(entries, null, 2)}\n`);
+    } else {
+      let output = "";
+      for (const entry of entries) output += `${entry.count}\t${entry.path}\n`;
+      process.stdout.write(output);
+    }
+    return 0;
+  });
+}
+
 async function serve(command: ServeCommand): Promise<number> {
   const controller = new AbortController();
   let stopping = false;
@@ -353,6 +410,8 @@ async function serve(command: ServeCommand): Promise<number> {
       open: command.open,
       quiet: command.quiet,
       signal: controller.signal,
+      ...(command.database === undefined ? {} : { database: command.database }),
+      noCache: command.noCache,
     });
     stop = server.stop;
     return 0;
@@ -392,6 +451,8 @@ export async function main(argv = Bun.argv.slice(2)): Promise<number> {
       return report(command);
     case "serve":
       return serve(command);
+    case "inspect":
+      return inspect(command);
   }
 }
 

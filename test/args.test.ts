@@ -5,6 +5,7 @@ import {
   UsageError,
   validate,
   type AnalyzeCommand,
+  type InspectCommand,
   type ReportCommand,
   type ServeCommand,
 } from "../src/cli/args";
@@ -32,6 +33,7 @@ const analyze = (
   workers: 2,
   quiet: false,
   allFiles: false,
+  noCache: false,
   ...overrides,
 });
 
@@ -226,6 +228,7 @@ const serve = (
   port: 7272,
   open: true,
   watch: true,
+  noCache: false,
   ...overrides,
 });
 
@@ -244,6 +247,20 @@ const report = (
   allFiles: false,
   output: "theseus.html",
   format: "html",
+  noCache: false,
+  ...overrides,
+});
+
+const inspect = (
+  overrides: Partial<Omit<InspectCommand, "command">> = {},
+): InspectCommand => ({
+  command: "inspect",
+  action: "hotspots",
+  path: ".",
+  ref: "HEAD",
+  json: false,
+  quiet: false,
+  noCache: false,
   ...overrides,
 });
 
@@ -342,6 +359,132 @@ test("rejects invalid ports", async () => {
   expect(await messageOf(["serve", "--port", "abc"])).toContain(
     "option '--port' expects a whole number",
   );
+});
+
+test("accepts shared database options on every analysis command", async () => {
+  for (const commandName of ["analyze", "report", "serve", "inspect"]) {
+    const prefix =
+      commandName === "inspect"
+        ? ["inspect", "hotspots", "src"]
+        : [commandName, "src"];
+    const withDatabase = await parseCommand([
+      ...prefix,
+      "--database",
+      "cache.db",
+    ]);
+    expect("database" in withDatabase && withDatabase.database).toBe(
+      "cache.db",
+    );
+    expect("noCache" in withDatabase && withDatabase.noCache).toBe(false);
+    const withNoCache = await parseCommand([...prefix, "--no-cache"]);
+    expect("database" in withNoCache).toBe(false);
+    expect("noCache" in withNoCache && withNoCache.noCache).toBe(true);
+  }
+});
+
+test("rejects empty or conflicting database options", async () => {
+  for (const argv of [
+    ["--database"],
+    ["--database", ""],
+    ["--database="],
+    ["report", "--database", ""],
+  ]) {
+    expect(await messageOf(argv)).toContain("database");
+  }
+  expect(await messageOf(["--no-cache", "--database", "cache.db"])).toContain(
+    "option '--no-cache' cannot be used with '--database'",
+  );
+  expect(
+    await messageOf(["inspect", "hotspots", "--no-cache", "--database=db"]),
+  ).toContain("option '--no-cache' cannot be used with '--database'");
+});
+
+test("parses inspect hotspots and coupling with defaults and options", async () => {
+  expect(await parseCommand(["inspect", "hotspots"])).toEqual(inspect());
+  expect(await parseCommand(["inspect", "hotspots", "src"])).toEqual(
+    inspect({ path: "src" }),
+  );
+  expect(
+    await parseCommand([
+      "inspect",
+      "hotspots",
+      "src",
+      "--ref",
+      "main",
+      "--limit",
+      "5",
+      "--json",
+      "--database",
+      "cache.db",
+      "--quiet",
+    ]),
+  ).toEqual(
+    inspect({
+      path: "src",
+      ref: "main",
+      limit: 5,
+      json: true,
+      database: "cache.db",
+      quiet: true,
+    }),
+  );
+  expect(await parseCommand(["inspect", "coupling", "src/a.ts"])).toEqual(
+    inspect({ action: "coupling", file: "src/a.ts" }),
+  );
+  expect(
+    await parseCommand([
+      "inspect",
+      "coupling",
+      "src/a.ts",
+      "repo",
+      "--limit=2",
+      "--no-cache",
+    ]),
+  ).toEqual(
+    inspect({
+      action: "coupling",
+      file: "src/a.ts",
+      path: "repo",
+      limit: 2,
+      noCache: true,
+    }),
+  );
+});
+
+test("rejects malformed inspect commands", async () => {
+  expect(await messageOf(["inspect"])).toContain(
+    "inspect needs a subcommand: hotspots or coupling",
+  );
+  expect(await messageOf(["inspect", "unknown"])).toContain(
+    "unknown inspect subcommand 'unknown'",
+  );
+  expect(await messageOf(["inspect", "coupling"])).toContain(
+    "inspect coupling needs a repo-relative file",
+  );
+  expect(
+    await messageOf(["inspect", "coupling", "a", "repo", "extra"]),
+  ).toContain("unexpected argument 'extra'");
+  expect(await messageOf(["inspect", "hotspots", "repo", "extra"])).toContain(
+    "unexpected argument 'extra'",
+  );
+  for (const raw of ["0", "-1", "abc", "1.5"]) {
+    expect(await messageOf(["inspect", "hotspots", "--limit", raw])).toMatch(
+      /option '--limit'|limit:/,
+    );
+  }
+});
+
+test("rejects inspect-only options on other commands and vice versa", async () => {
+  for (const argv of [
+    ["analyze", "--limit", "5"],
+    ["report", "--json"],
+    ["serve", "--json"],
+    ["inspect", "hotspots", "--output", "out"],
+    ["inspect", "hotspots", "--interval", "1d"],
+    ["inspect", "coupling", "a.ts", "--chart", "dirs"],
+  ]) {
+    expect(await messageOf(argv)).toContain("is not valid for the");
+  }
 });
 
 test("rejects invalid report formats and charts", async () => {

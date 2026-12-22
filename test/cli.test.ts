@@ -1,17 +1,33 @@
-import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, mkdtempSync } from "node:fs";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { USAGE } from "../src/cli/args";
+import { cacheDirectory } from "../src/cli/database";
 
 const root = join(import.meta.dir, "..");
 const cli = join(root, "src", "cli", "main.ts");
-const runCli = (args: string[], cwd = root) =>
+const defaultCacheHome = mkdtempSync(join(tmpdir(), "theseus-cli-cache-"));
+afterAll(() => rm(defaultCacheHome, { recursive: true, force: true }));
+const runCli = (
+  args: string[],
+  cwd = root,
+  environment: Record<string, string> = {},
+) =>
   spawnSync(process.execPath, [cli, ...args], {
     cwd,
     encoding: "utf8",
+    env: { ...process.env, XDG_CACHE_HOME: defaultCacheHome, ...environment },
   });
 
 const pngDimensions = (bytes: Buffer) => {
@@ -81,6 +97,11 @@ test("help exits 0 with the shared usage text documenting every flag", () => {
     "--no-watch",
     "--format",
     "--chart",
+    "--database",
+    "--no-cache",
+    "--limit",
+    "--json",
+    "inspect",
   ];
   for (const args of [["--help"], ["-h"], ["analyze", "--help"]]) {
     const result = runCli(args);
@@ -299,6 +320,139 @@ test("writes a selected PNG chart into a directory", async () => {
     }
   });
 });
+
+test("resolves user cache directories by platform and environment", () => {
+  expect(cacheDirectory({ XDG_CACHE_HOME: "/cache" }, "darwin")).toBe(
+    "/cache/theseus",
+  );
+  expect(cacheDirectory({ HOME: "/home/user" }, "darwin")).toBe(
+    "/home/user/Library/Caches/theseus",
+  );
+  expect(cacheDirectory({ HOME: "/home/user" }, "linux")).toBe(
+    "/home/user/.cache/theseus",
+  );
+  expect(
+    cacheDirectory({ HOME: "/home/user", XDG_CACHE_HOME: "relative" }, "linux"),
+  ).toBe("/home/user/.cache/theseus");
+  expect(
+    cacheDirectory({ LOCALAPPDATA: "C:/Local" }, "win32").replaceAll("\\", "/"),
+  ).toMatch(/theseus/);
+});
+
+test("uses one persistent user cache per canonical repository outside the checkout", async () => {
+  await withRepository(async (path) => {
+    const container = await mkdtemp(join(tmpdir(), "theseus-cli-cache-test-"));
+    const cacheHome = join(container, "cache");
+    const alias = join(container, "repo-link");
+    try {
+      await symlink(path, alias);
+      const before = (await readdir(path)).sort();
+      const first = runCli([path, "--quiet"], root, {
+        XDG_CACHE_HOME: cacheHome,
+      });
+      expect(first.status).toBe(0);
+      expect(first.stderr).toBe("");
+      expect((await readdir(path)).sort()).toEqual(before);
+
+      const cacheFiles = await readdir(join(cacheHome, "theseus"));
+      expect(cacheFiles).toHaveLength(1);
+      expect(cacheFiles[0]).toEndWith(".sqlite");
+
+      const second = runCli([alias, "--quiet"], root, {
+        XDG_CACHE_HOME: cacheHome,
+      });
+      expect(second.status).toBe(0);
+      expect(second.stderr).toBe("");
+      expect(await readdir(join(cacheHome, "theseus"))).toEqual(cacheFiles);
+    } finally {
+      await rm(container, { recursive: true, force: true });
+    }
+  });
+}, 30000);
+
+test("runs analyze, inspect and report from an alternate working directory", async () => {
+  await withRepository(async (path) => {
+    const container = await mkdtemp(join(tmpdir(), "theseus-cli-alt-cwd-"));
+    const cwd = join(container, "work");
+    const cacheHome = join(container, "cache");
+    try {
+      await mkdir(cwd);
+      const analyze = runCli([path, "--quiet"], cwd, {
+        XDG_CACHE_HOME: cacheHome,
+      });
+      expect(analyze.status).toBe(0);
+      expect(analyze.stderr).toBe("");
+
+      const hotspots = runCli(["inspect", "hotspots", path, "--json"], cwd, {
+        XDG_CACHE_HOME: cacheHome,
+      });
+      expect(hotspots.status).toBe(0);
+      expect(
+        (JSON.parse(hotspots.stdout) as { path: string }[])
+          .map((entry) => entry.path)
+          .sort(),
+      ).toEqual(["hello.txt", "world.txt"]);
+      expect(await readdir(cwd)).toEqual([]);
+
+      const report = runCli(["report", path, "--quiet"], cwd, {
+        XDG_CACHE_HOME: cacheHome,
+      });
+      expect(report.status).toBe(0);
+      expect(await readdir(cwd)).toEqual(["theseus.html"]);
+    } finally {
+      await rm(container, { recursive: true, force: true });
+    }
+  });
+}, 30000);
+
+test("uses an in-memory database with --no-cache", async () => {
+  await withRepository(async (path) => {
+    const container = await mkdtemp(join(tmpdir(), "theseus-cli-memory-"));
+    const cacheHome = join(container, "cache");
+    try {
+      const before = (await readdir(path)).sort();
+      const result = runCli([path, "--no-cache", "--quiet"], root, {
+        XDG_CACHE_HOME: cacheHome,
+      });
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(existsSync(join(cacheHome, "theseus"))).toBe(false);
+      expect((await readdir(path)).sort()).toEqual(before);
+    } finally {
+      await rm(container, { recursive: true, force: true });
+    }
+  });
+}, 30000);
+
+test("uses an explicit database path and never clobbers an unrelated file", async () => {
+  await withRepository(async (path) => {
+    const container = await mkdtemp(join(tmpdir(), "theseus-cli-database-"));
+    const cacheHome = join(container, "cache");
+    const explicit = join(path, "explicit.sqlite");
+    try {
+      const result = runCli([path, "--database", explicit, "--quiet"], root, {
+        XDG_CACHE_HOME: cacheHome,
+      });
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(existsSync(explicit)).toBe(true);
+      expect(existsSync(join(cacheHome, "theseus"))).toBe(false);
+
+      const unrelated = join(container, "unrelated.txt");
+      await writeFile(unrelated, "keep this file\n");
+      const failed = runCli(
+        ["analyze", path, "--database", unrelated, "--quiet"],
+        root,
+        { XDG_CACHE_HOME: cacheHome },
+      );
+      expect(failed.status).toBe(1);
+      expect(failed.stderr).toContain("Error:");
+      expect(await readFile(unrelated, "utf8")).toBe("keep this file\n");
+    } finally {
+      await rm(container, { recursive: true, force: true });
+    }
+  });
+}, 30000);
 
 test("writes all six PNG charts into the default output directory", async () => {
   await withRepository(async (path) => {

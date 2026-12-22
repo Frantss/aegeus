@@ -28,14 +28,19 @@ export type DatasetKey = (typeof DATASET_KEYS)[number];
 export type ReportFormat = "html" | "png";
 
 export const USAGE = `Usage: theseus [command] [path] [options]
+       theseus inspect hotspots [repo] [options]
+       theseus inspect coupling <repo-relative-file> [repo] [options]
 
 Commands:
   analyze   Analyze the history of a Git repository (default)
   serve     Analyze and serve a live dashboard
   report    Write an HTML report or PNG charts
+  inspect   Inspect hotspots or file coupling
 
 Analysis options:
   --ref <ref>            Reference to analyze (default: HEAD)
+  --database <path>      SQLite database path (default: user cache)
+  --no-cache             Use an in-memory database
   --interval <duration>  Bucket size in seconds or with s, m, h, d, w (default: 604800)
   --include <path>       Include a path (repeatable)
   --exclude <path>       Exclude a path (repeatable)
@@ -56,6 +61,10 @@ Serve options:
   --port <port>          Port to listen on, ${MIN_PORT}-${MAX_PORT} (default: ${DEFAULT_PORT})
   --open, --no-open      Open the dashboard in a browser (default: open)
   --watch, --no-watch    Re-analyze when the repository changes (default: watch)
+
+Inspect options:
+  --limit <count>        Maximum number of results
+  --json                 Print results as JSON
 
   -h, --help             Show this help
   -v, --version          Show the version`;
@@ -84,10 +93,16 @@ const historyEntries = {
   quiet: v.boolean(),
 };
 
+const cacheEntries = {
+  database: v.optional(v.pipe(v.string(), v.minLength(1, "must not be empty"))),
+  noCache: v.boolean(),
+};
+
 const AnalyzeCommandSchema = v.object({
   command: v.literal("analyze"),
   path: v.string(),
   ...historyEntries,
+  ...cacheEntries,
   output: v.optional(v.string()),
 });
 
@@ -95,6 +110,7 @@ const ServeCommandSchema = v.object({
   command: v.literal("serve"),
   path: v.string(),
   ...historyEntries,
+  ...cacheEntries,
   port: v.pipe(
     v.number(),
     v.integer("must be a whole number"),
@@ -109,9 +125,28 @@ const ReportCommandSchema = v.object({
   command: v.literal("report"),
   path: v.string(),
   ...historyEntries,
+  ...cacheEntries,
   output: v.string(),
   format: v.picklist(["html", "png"]),
   chart: v.optional(v.picklist(DATASET_KEYS)),
+});
+
+const InspectCommandSchema = v.object({
+  command: v.literal("inspect"),
+  action: v.picklist(["hotspots", "coupling"]),
+  path: v.string(),
+  ref: v.string(),
+  ...cacheEntries,
+  limit: v.optional(
+    v.pipe(
+      v.number(),
+      v.integer("must be a whole number"),
+      v.minValue(1, "must be at least 1"),
+    ),
+  ),
+  json: v.boolean(),
+  quiet: v.boolean(),
+  file: v.optional(v.string()),
 });
 
 const CommandSchema = v.variant("command", [
@@ -120,12 +155,14 @@ const CommandSchema = v.variant("command", [
   AnalyzeCommandSchema,
   ServeCommandSchema,
   ReportCommandSchema,
+  InspectCommandSchema,
 ]);
 
 export type Command = v.InferOutput<typeof CommandSchema>;
 export type AnalyzeCommand = Extract<Command, { command: "analyze" }>;
 export type ServeCommand = Extract<Command, { command: "serve" }>;
 export type ReportCommand = Extract<Command, { command: "report" }>;
+export type InspectCommand = Extract<Command, { command: "inspect" }>;
 
 export async function validate<TOutput>(
   schema: StandardSchemaV1<unknown, TOutput>,
@@ -173,6 +210,10 @@ const OPTIONS: readonly OptionSpec[] = [
   { key: "watch", names: ["--no-watch"], kind: "negated" },
   { key: "format", names: ["--format"], kind: "value" },
   { key: "chart", names: ["--chart"], kind: "value" },
+  { key: "database", names: ["--database"], kind: "value" },
+  { key: "noCache", names: ["--no-cache"], kind: "boolean" },
+  { key: "limit", names: ["--limit"], kind: "integer" },
+  { key: "json", names: ["--json"], kind: "boolean" },
 ];
 
 const OPTIONS_BY_NAME = new Map(
@@ -181,9 +222,14 @@ const OPTIONS_BY_NAME = new Map(
 const HELP_NAMES = new Set(["--help", "-h"]);
 const VERSION_NAMES = new Set(["--version", "-v"]);
 
-type CommandName = "analyze" | "serve" | "report";
+type CommandName = "analyze" | "serve" | "report" | "inspect";
 
-const COMMAND_NAMES = new Set<string>(["analyze", "serve", "report"]);
+const COMMAND_NAMES = new Set<string>([
+  "analyze",
+  "serve",
+  "report",
+  "inspect",
+]);
 
 const HISTORY_KEYS = [
   "ref",
@@ -196,10 +242,19 @@ const HISTORY_KEYS = [
   "quiet",
 ] as const;
 
+const CACHE_KEYS = ["database", "noCache"] as const;
+
 const COMMAND_OPTIONS: Record<CommandName, ReadonlySet<string>> = {
-  analyze: new Set([...HISTORY_KEYS, "output"]),
-  serve: new Set([...HISTORY_KEYS, "port", "open", "watch"]),
-  report: new Set([...HISTORY_KEYS, "output", "format", "chart"]),
+  analyze: new Set([...HISTORY_KEYS, ...CACHE_KEYS, "output"]),
+  serve: new Set([...HISTORY_KEYS, ...CACHE_KEYS, "port", "open", "watch"]),
+  report: new Set([
+    ...HISTORY_KEYS,
+    ...CACHE_KEYS,
+    "output",
+    "format",
+    "chart",
+  ]),
+  inspect: new Set(["ref", ...CACHE_KEYS, "limit", "json", "quiet"]),
 };
 
 interface Tokenized {
@@ -353,6 +408,14 @@ function historyValues(values: Record<string, unknown>) {
   };
 }
 
+function cacheValues(values: Record<string, unknown>) {
+  const database = values["database"] as string | undefined;
+  return {
+    ...(database === undefined ? {} : { database }),
+    noCache: values["noCache"] ?? false,
+  };
+}
+
 function parseChart(raw: string): DatasetKey {
   if ((DATASET_KEYS as readonly string[]).includes(raw)) {
     return raw as DatasetKey;
@@ -425,10 +488,6 @@ export async function parseCommand(argv: string[]): Promise<Command> {
   const first = positionals[0];
   const named = first !== undefined && COMMAND_NAMES.has(first);
   const name: CommandName = named ? (first as CommandName) : "analyze";
-  const paths = named ? positionals.slice(1) : positionals;
-  if (paths.length > 1) {
-    throw new UsageError(`unexpected argument '${paths[1]!}'\n${TRY_HELP}`);
-  }
 
   const allowed = COMMAND_OPTIONS[name];
   for (const [key, flag] of used) {
@@ -438,6 +497,56 @@ export async function parseCommand(argv: string[]): Promise<Command> {
       );
     }
   }
+  if (values["noCache"] === true && values["database"] !== undefined) {
+    throw new UsageError(
+      `option '--no-cache' cannot be used with '--database'\n${TRY_HELP}`,
+    );
+  }
+
+  if (name === "inspect") {
+    const [action, ...rest] = positionals.slice(1);
+    if (action === undefined) {
+      throw new UsageError(
+        `inspect needs a subcommand: hotspots or coupling\n${TRY_HELP}`,
+      );
+    }
+    let file: string | undefined;
+    let paths: string[];
+    if (action === "hotspots") {
+      paths = rest;
+    } else if (action === "coupling") {
+      if (rest.length === 0) {
+        throw new UsageError(
+          `inspect coupling needs a repo-relative file\n${TRY_HELP}`,
+        );
+      }
+      file = rest[0]!;
+      paths = rest.slice(1);
+    } else {
+      throw new UsageError(
+        `unknown inspect subcommand '${action}'\n${TRY_HELP}`,
+      );
+    }
+    if (paths.length > 1) {
+      throw new UsageError(`unexpected argument '${paths[1]!}'\n${TRY_HELP}`);
+    }
+    return validate(InspectCommandSchema, {
+      command: "inspect",
+      action,
+      path: paths[0] ?? DEFAULT_PATH,
+      ref: values["ref"] ?? DEFAULT_REF,
+      ...cacheValues(values),
+      ...(values["limit"] === undefined ? {} : { limit: values["limit"] }),
+      json: values["json"] ?? false,
+      quiet: values["quiet"] ?? false,
+      ...(file === undefined ? {} : { file }),
+    });
+  }
+
+  const paths = named ? positionals.slice(1) : positionals;
+  if (paths.length > 1) {
+    throw new UsageError(`unexpected argument '${paths[1]!}'\n${TRY_HELP}`);
+  }
 
   const path = paths[0] ?? DEFAULT_PATH;
   if (name === "serve") {
@@ -445,6 +554,7 @@ export async function parseCommand(argv: string[]): Promise<Command> {
       command: "serve",
       path,
       ...historyValues(values),
+      ...cacheValues(values),
       port: values["port"] ?? DEFAULT_PORT,
       open: values["open"] ?? true,
       watch: values["watch"] ?? true,
@@ -455,6 +565,7 @@ export async function parseCommand(argv: string[]): Promise<Command> {
       command: "report",
       path,
       ...historyValues(values),
+      ...cacheValues(values),
       ...resolveReportOptions(values),
     });
   }
@@ -462,6 +573,7 @@ export async function parseCommand(argv: string[]): Promise<Command> {
     command: "analyze",
     path,
     ...historyValues(values),
+    ...cacheValues(values),
     ...(values["output"] === undefined ? {} : { output: values["output"] }),
   });
 }
