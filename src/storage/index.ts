@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { existsSync, statSync } from "node:fs";
 import { migrate } from "reylo";
 import type { Commit } from "../git";
 import changesQuery from "./queries/changes.sql";
@@ -201,7 +202,57 @@ function timestamp(date: Date, field: string): number {
   return value;
 }
 
+function assertCompatibleExistingDatabase(path: string): void {
+  if (path === "" || path === ":memory:" || !existsSync(path)) return;
+  let size: number;
+  try {
+    size = statSync(path).size;
+  } catch (error) {
+    throw new Error(`Refusing to open ${path}: cannot inspect the file`, {
+      cause: error,
+    });
+  }
+  if (size === 0) return;
+  let state: ReturnType<typeof schemaState.runSync>[number] | undefined;
+  try {
+    const probe = new Database(path, { readonly: true });
+    try {
+      state = schemaState.runSync(probe)[0];
+    } finally {
+      probe.close();
+    }
+  } catch (error) {
+    throw new Error(`Refusing to open ${path}: not a SQLite database`, {
+      cause: error,
+    });
+  }
+  if (state === undefined) {
+    throw new Error(`Refusing to open ${path}: cannot read database state`);
+  }
+  const userVersion = state.user_version;
+  const applicationId = state.application_id;
+  if (typeof userVersion !== "number" || typeof applicationId !== "number") {
+    throw new Error(`Refusing to open ${path}: cannot read database state`);
+  }
+  if (applicationId !== EXPECTED_APPLICATION_ID) {
+    throw new Error(
+      `Refusing to open ${path}: not a Theseus store (application_id ${applicationId})`,
+    );
+  }
+  if (userVersion > EXPECTED_USER_VERSION) {
+    throw new Error(
+      `Unsupported store schema version ${userVersion} in ${path}`,
+    );
+  }
+  if (state.migration_table_count === 0) {
+    throw new Error(
+      `Refusing to open ${path}: Theseus migration history is missing`,
+    );
+  }
+}
+
 export async function openStore(path: string): Promise<Store> {
+  assertCompatibleExistingDatabase(path);
   const database = new Database(path);
   try {
     database.exec("PRAGMA busy_timeout = 5000");

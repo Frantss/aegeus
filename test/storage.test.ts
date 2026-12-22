@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import reylo from "reylo/esbuild";
@@ -237,6 +238,39 @@ test("rejects an incompatible schema version", async () =>
     database.exec("pragma user_version = 999");
     database.close();
     await expect(openStore(path)).rejects.toThrow();
+  }));
+
+test("refuses unrelated SQLite databases before migrating and leaves them unchanged", async () =>
+  withDirectory(async (directory) => {
+    const path = join(directory, "unrelated.db");
+    const foreign = new Database(path);
+    foreign.exec(
+      "create table notes (id integer primary key, body text not null); insert into notes (body) values ('keep me');",
+    );
+    foreign.close();
+    const digest = async () =>
+      createHash("sha256")
+        .update(new Uint8Array(await Bun.file(path).arrayBuffer()))
+        .digest("hex");
+    const before = await digest();
+    await expect(openStore(path)).rejects.toThrow("Refusing to open");
+    expect(await digest()).toBe(before);
+    expect(await readdir(directory)).toEqual(["unrelated.db"]);
+    const check = new Database(path, { readonly: true });
+    try {
+      expect(check.query("select body from notes").all()).toEqual([
+        { body: "keep me" },
+      ]);
+      expect(
+        check
+          .query(
+            "select name from sqlite_schema where name = '__reylo_migrations'",
+          )
+          .all(),
+      ).toEqual([]);
+    } finally {
+      check.close();
+    }
   }));
 
 test("works in a compiled AOT executable without project files", async () =>
