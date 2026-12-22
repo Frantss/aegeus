@@ -273,25 +273,39 @@ async function writePngReports(
     command.chart === undefined ? DATASET_KEYS : [command.chart];
   const singleFile = /\.png$/i.test(command.output);
 
-  const rendered: { path: string; png: Uint8Array }[] = [];
-  for (const key of keys) {
-    throwIfAborted(signal);
-    const svg = renderChart(datasets, key, {
-      width: PNG_WIDTH,
-      height: PNG_HEIGHT,
-    });
-    const png = await renderPng(svg);
-    throwIfAborted(signal);
-    rendered.push({
-      path: singleFile ? command.output : join(command.output, `${key}.png`),
-      png,
-    });
-  }
+  const rendered: ({ path: string; png: Uint8Array } | undefined)[] = new Array(
+    keys.length,
+  );
+  const concurrency = Math.min(
+    Math.max(1, Math.floor(command.workers)),
+    4,
+    keys.length,
+  );
+  let cursor = 0;
+  const worker = async () => {
+    for (;;) {
+      const index = cursor++;
+      if (index >= keys.length) return;
+      throwIfAborted(signal);
+      const key = keys[index]!;
+      const svg = renderChart(datasets, key, {
+        width: PNG_WIDTH,
+        height: PNG_HEIGHT,
+      });
+      const png = await renderPng(svg);
+      throwIfAborted(signal);
+      rendered[index] = {
+        path: singleFile ? command.output : join(command.output, `${key}.png`),
+        png,
+      };
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, worker));
 
   if (!singleFile) await mkdir(command.output, { recursive: true });
   for (const file of rendered) {
     throwIfAborted(signal);
-    await writeOutputFile(file.path, file.png);
+    if (file !== undefined) await writeOutputFile(file.path, file.png);
   }
 }
 

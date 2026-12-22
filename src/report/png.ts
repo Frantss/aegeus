@@ -34,10 +34,10 @@ export async function renderPng(
   svg: string,
   options: PngOptions = {},
 ): Promise<Uint8Array> {
-  const { Resvg } = await loadRenderer();
-  const resvg = new Resvg(svg, {
+  const { renderAsync } = await loadRenderer();
+  const image = await renderAsync(svg, {
     background: options.background ?? "#ffffff",
     fitTo: fitTo(options),
   });
-  return new Uint8Array(resvg.render().asPng());
+  return new Uint8Array(image.asPng());
 }
