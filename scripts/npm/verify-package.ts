@@ -3,7 +3,7 @@ import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import rootPackage from "../../package.json" with { type: "json" };
-import { PLATFORMS, platformPackageName } from "./platforms";
+import { findPlatform, HOST_KEY, platformPackageName } from "./platforms";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const STAGED = join(ROOT, "dist", "npm");
@@ -50,13 +50,7 @@ async function install(
   );
 }
 
-const host = PLATFORMS.find(
-  (platform) =>
-    platform.os === process.platform && platform.cpu === process.arch,
-);
-if (host === undefined)
-  throw new Error(`Unsupported host ${process.platform}-${process.arch}`);
-const hostPackage = platformPackageName(host);
+const hostPackage = platformPackageName(findPlatform(HOST_KEY));
 
 const mainTarball = tarballPath("aegeus");
 const platformTarball = tarballPath(hostPackage);
