@@ -1,19 +1,35 @@
-with recursive start(tip) as (
-  select :tip::text
+with recursive
+start(tip) as (
+  select :tip::text as tip
 ),
-chain(commit_oid, depth, visited) as (
-  select start.tip, 0, '|' || start.tip || '|'
+chain(commit_oid) as (
+  select tip
   from start
-  union all
-  select parents.parent_oid, chain.depth + 1, chain.visited || parents.parent_oid || '|'
+  union
+  select parents.parent_oid
   from chain
   join commit_parents as parents
     on parents.commit_oid = chain.commit_oid
    and parents.position = 0
-  where instr(chain.visited, '|' || parents.parent_oid || '|') = 0
+),
+bounds(total) as (
+  select count(*) as total
+  from chain
+),
+ordered(commit_oid, depth) as (
+  select tip, 0
+  from start
+  union all
+  select parents.parent_oid, ordered.depth + 1
+  from ordered
+  join commit_parents as parents
+    on parents.commit_oid = ordered.commit_oid
+   and parents.position = 0
+  cross join bounds
+  where ordered.depth < bounds.total
 )
-select chain.commit_oid, paths.path
-from chain
-join commit_changes on commit_changes.commit_oid = chain.commit_oid
+select ordered.commit_oid, paths.path
+from ordered
+join commit_changes on commit_changes.commit_oid = ordered.commit_oid
 join paths on paths.id = commit_changes.path_id
-order by chain.depth desc, paths.path;
+order by ordered.depth desc, paths.path;

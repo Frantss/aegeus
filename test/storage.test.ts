@@ -273,6 +273,34 @@ test("refuses unrelated SQLite databases before migrating and leaves them unchan
     }
   }));
 
+test("handles a long linear history without path-string growth", async () =>
+  withDirectory(async (directory) => {
+    const store = await openStore(join(directory, "repository.db"));
+    await using _ = store;
+    const count = 3_000;
+    const oid = (index: number) => String(index).padStart(8, "0");
+    const commits: Commit[] = [];
+    for (let index = 0; index < count; index++) {
+      commits.push(
+        commit(oid(index), index === 0 ? [] : [oid(index - 1)], index * 1_000),
+      );
+    }
+    store.putCommits(commits);
+    store.putChanges(
+      commits.map((item, index) => ({
+        commit: item.oid,
+        paths: [`file-${index % 20}.ts`],
+      })),
+    );
+    const changes = [...store.changes(oid(count - 1))];
+    expect(changes).toHaveLength(count);
+    expect(changes[0]).toEqual({ commit: oid(0), path: `file-0.ts` });
+    expect(changes.at(-1)).toEqual({
+      commit: oid(count - 1),
+      path: `file-${(count - 1) % 20}.ts`,
+    });
+  }));
+
 test("works in a compiled AOT executable without project files", async () =>
   withDirectory(async (directory) => {
     const storageEntry = join(import.meta.dir, "..", "src", "storage", "index");
