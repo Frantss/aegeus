@@ -1,5 +1,10 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import * as v from "valibot";
+import {
+  DEFAULT_INTELLIGENCE_CONFIG,
+  INSIGHT_IDS,
+  type IntelligenceConfig,
+} from "../insights/contracts";
 
 const DEFAULT_PATH = ".";
 const DEFAULT_REF = "HEAD";
@@ -26,16 +31,20 @@ export const DATASET_KEYS = [
 
 export type DatasetKey = (typeof DATASET_KEYS)[number];
 export type ReportFormat = "html" | "png";
+export const INSPECT_INSIGHT_ACTIONS = ["modules", ...INSIGHT_IDS] as const;
+export type InspectInsightAction = (typeof INSPECT_INSIGHT_ACTIONS)[number];
 
 export const USAGE = `Usage: aegeus [command] [path] [options]
        aegeus inspect hotspots [repo] [options]
        aegeus inspect coupling <repo-relative-file> [repo] [options]
+       aegeus inspect modules [repo] [options]
+       aegeus inspect <insight> [repo] [options]
 
 Commands:
   analyze   Analyze the history of a Git repository (default)
   serve     Analyze and serve a live dashboard
   report    Write an HTML report or PNG charts
-  inspect   Inspect hotspots or file coupling
+  inspect   Inspect hotspots, coupling, modules, or repository insights
 
 Analysis options:
   --ref <ref>            Reference to analyze (default: HEAD)
@@ -65,6 +74,24 @@ Serve options:
 Inspect options:
   --limit <count>        Maximum number of results
   --json                 Print results as JSON
+  --by <file|module>     Result grouping for insights that support it
+  --staged               Check staged changes (unexpected-omissions, reviewer-suggestions)
+  --worktree             Check worktree changes (unexpected-omissions, reviewer-suggestions)
+  --base <ref>           Check changes from merge-base with <ref> to --ref
+  --owner-threshold <n>  Minimum top owner share, 0-1 (default: 0.8)
+  --min-lines <count>    Minimum lines for ownership insights (default: 20)
+  --inactivity-window <d> Inactivity window, e.g. 180d (default: 180d)
+  --activity-window <d>  Activity window, e.g. 90d (default: 90d)
+  --half-life <d>        Recency half-life, e.g. 180d (default: 180d)
+  --drift-window <d>     Hotspot drift window, e.g. 180d (default: 180d)
+  --min-joint <count>    Minimum joint commit support (default: 5)
+  --max-commit-files <count> Maximum files per co-change commit (default: 50)
+  --min-window-touches <count> Minimum touches per drift window (default: 3)
+  --min-coupling-delta <n> Minimum confidence change, 0-1 (default: 0.1)
+  --min-omission-confidence <n> Minimum omission confidence, 0-1 (default: 0.5)
+
+Inspect insights:
+  ownership-concentration, redundancy, inactive-ownership, active-hotspots, hotspot-drift, maintenance-exposure, module-coupling, coupling-evolution, change-amplification, related-files, unexpected-omissions, reviewer-suggestions
 
   -h, --help             Show this help
   -v, --version          Show the version`;
@@ -72,6 +99,57 @@ Inspect options:
 export class UsageError extends Error {
   override readonly name = "UsageError";
 }
+
+const workersSchema = v.pipe(
+  v.number(),
+  v.integer("must be a whole number"),
+  v.minValue(MIN_WORKERS, `must be at least ${MIN_WORKERS}`),
+  v.maxValue(MAX_WORKERS, `must be at most ${MAX_WORKERS}`),
+);
+
+const limitSchema = v.pipe(
+  v.number(),
+  v.integer("must be a whole number"),
+  v.minValue(1, "must be at least 1"),
+);
+
+const ratioSchema = v.pipe(
+  v.number(),
+  v.minValue(0, "must be between 0 and 1"),
+  v.maxValue(1, "must be between 0 and 1"),
+);
+
+const nonnegativeIntegerSchema = v.pipe(
+  v.number(),
+  v.integer("must be a whole number"),
+  v.minValue(0, "must be 0 or more"),
+);
+
+const positiveIntegerSchema = v.pipe(
+  v.number(),
+  v.integer("must be a whole number"),
+  v.minValue(1, "must be at least 1"),
+);
+
+const durationMsSchema = v.pipe(
+  v.number(),
+  v.integer("must be a whole number"),
+  v.minValue(0, "must be 0 or more"),
+);
+
+export const IntelligenceConfigSchema = v.object({
+  ownerThreshold: ratioSchema,
+  minLines: nonnegativeIntegerSchema,
+  inactivityWindowMs: durationMsSchema,
+  activityWindowMs: durationMsSchema,
+  halfLifeMs: durationMsSchema,
+  driftWindowMs: durationMsSchema,
+  minJoint: nonnegativeIntegerSchema,
+  maxCommitFiles: positiveIntegerSchema,
+  minWindowTouches: nonnegativeIntegerSchema,
+  minCouplingDelta: ratioSchema,
+  minOmissionConfidence: ratioSchema,
+});
 
 const historyEntries = {
   ref: v.string(),
@@ -83,12 +161,7 @@ const historyEntries = {
   include: v.array(v.string()),
   exclude: v.array(v.string()),
   ignoreWhitespace: v.boolean(),
-  workers: v.pipe(
-    v.number(),
-    v.integer("must be a whole number"),
-    v.minValue(MIN_WORKERS, `must be at least ${MIN_WORKERS}`),
-    v.maxValue(MAX_WORKERS, `must be at most ${MAX_WORKERS}`),
-  ),
+  workers: workersSchema,
   allFiles: v.boolean(),
   quiet: v.boolean(),
 };
@@ -133,20 +206,24 @@ const ReportCommandSchema = v.object({
 
 const InspectCommandSchema = v.object({
   command: v.literal("inspect"),
-  action: v.picklist(["hotspots", "coupling"]),
+  action: v.picklist(["hotspots", "coupling", ...INSPECT_INSIGHT_ACTIONS]),
   path: v.string(),
   ref: v.string(),
   ...cacheEntries,
-  limit: v.optional(
-    v.pipe(
-      v.number(),
-      v.integer("must be a whole number"),
-      v.minValue(1, "must be at least 1"),
-    ),
-  ),
+  limit: v.optional(limitSchema),
   json: v.boolean(),
   quiet: v.boolean(),
   file: v.optional(v.string()),
+  include: v.optional(v.array(v.string())),
+  exclude: v.optional(v.array(v.string())),
+  ignoreWhitespace: v.optional(v.boolean()),
+  workers: v.optional(workersSchema),
+  allFiles: v.optional(v.boolean()),
+  staged: v.optional(v.boolean()),
+  worktree: v.optional(v.boolean()),
+  base: v.optional(v.pipe(v.string(), v.minLength(1, "must not be empty"))),
+  by: v.optional(v.picklist(["file", "module"])),
+  config: v.optional(IntelligenceConfigSchema),
 });
 
 const CommandSchema = v.variant("command", [
@@ -185,7 +262,14 @@ function formatIssue(issue: StandardSchemaV1.Issue): string {
 }
 
 type OptionKind =
-  "boolean" | "negated" | "value" | "list" | "integer" | "interval";
+  | "boolean"
+  | "negated"
+  | "value"
+  | "list"
+  | "integer"
+  | "number"
+  | "interval"
+  | "duration";
 
 interface OptionSpec {
   readonly key: string;
@@ -214,6 +298,37 @@ const OPTIONS: readonly OptionSpec[] = [
   { key: "noCache", names: ["--no-cache"], kind: "boolean" },
   { key: "limit", names: ["--limit"], kind: "integer" },
   { key: "json", names: ["--json"], kind: "boolean" },
+  { key: "by", names: ["--by"], kind: "value" },
+  { key: "staged", names: ["--staged"], kind: "boolean" },
+  { key: "worktree", names: ["--worktree"], kind: "boolean" },
+  { key: "base", names: ["--base"], kind: "value" },
+  { key: "ownerThreshold", names: ["--owner-threshold"], kind: "number" },
+  { key: "minLines", names: ["--min-lines"], kind: "integer" },
+  {
+    key: "inactivityWindowMs",
+    names: ["--inactivity-window"],
+    kind: "duration",
+  },
+  { key: "activityWindowMs", names: ["--activity-window"], kind: "duration" },
+  { key: "halfLifeMs", names: ["--half-life"], kind: "duration" },
+  { key: "driftWindowMs", names: ["--drift-window"], kind: "duration" },
+  { key: "minJoint", names: ["--min-joint"], kind: "integer" },
+  { key: "maxCommitFiles", names: ["--max-commit-files"], kind: "integer" },
+  {
+    key: "minWindowTouches",
+    names: ["--min-window-touches"],
+    kind: "integer",
+  },
+  {
+    key: "minCouplingDelta",
+    names: ["--min-coupling-delta"],
+    kind: "number",
+  },
+  {
+    key: "minOmissionConfidence",
+    names: ["--min-omission-confidence"],
+    kind: "number",
+  },
 ];
 
 const OPTIONS_BY_NAME = new Map(
@@ -244,6 +359,53 @@ const HISTORY_KEYS = [
 
 const CACHE_KEYS = ["database", "noCache"] as const;
 
+const CONFIG_KEYS = [
+  "ownerThreshold",
+  "minLines",
+  "inactivityWindowMs",
+  "activityWindowMs",
+  "halfLifeMs",
+  "driftWindowMs",
+  "minJoint",
+  "maxCommitFiles",
+  "minWindowTouches",
+  "minCouplingDelta",
+  "minOmissionConfidence",
+] as const;
+
+const LEGACY_INSPECT_ACTIONS = new Set(["hotspots", "coupling"]);
+const SCOPE_INSPECT_ACTIONS = new Set([
+  "unexpected-omissions",
+  "reviewer-suggestions",
+]);
+const BY_INSPECT_ACTIONS = new Set([
+  "ownership-concentration",
+  "redundancy",
+  "inactive-ownership",
+  "change-amplification",
+]);
+const SCOPE_KEYS = new Set(["staged", "worktree", "base"]);
+
+const LEGACY_INSPECT_OPTIONS = new Set([
+  "ref",
+  ...CACHE_KEYS,
+  "limit",
+  "json",
+  "quiet",
+]);
+
+const INTELLIGENCE_INSPECT_OPTIONS = new Set([
+  ...LEGACY_INSPECT_OPTIONS,
+  "include",
+  "exclude",
+  "ignoreWhitespace",
+  "workers",
+  "allFiles",
+  ...SCOPE_KEYS,
+  "by",
+  ...CONFIG_KEYS,
+]);
+
 const COMMAND_OPTIONS: Record<CommandName, ReadonlySet<string>> = {
   analyze: new Set([...HISTORY_KEYS, ...CACHE_KEYS, "output"]),
   serve: new Set([...HISTORY_KEYS, ...CACHE_KEYS, "port", "open", "watch"]),
@@ -254,7 +416,10 @@ const COMMAND_OPTIONS: Record<CommandName, ReadonlySet<string>> = {
     "format",
     "chart",
   ]),
-  inspect: new Set(["ref", ...CACHE_KEYS, "limit", "json", "quiet"]),
+  inspect: new Set([
+    ...LEGACY_INSPECT_OPTIONS,
+    ...INTELLIGENCE_INSPECT_OPTIONS,
+  ]),
 };
 
 interface Tokenized {
@@ -342,7 +507,7 @@ function rejectInlineValue(
 }
 
 function convert(
-  kind: "value" | "integer" | "interval",
+  kind: "value" | "integer" | "number" | "interval" | "duration",
   raw: string,
   name: string,
 ): unknown {
@@ -351,8 +516,12 @@ function convert(
       return raw;
     case "integer":
       return parseInteger(raw, name);
+    case "number":
+      return parseNumber(raw, name);
     case "interval":
       return parseInterval(raw, name);
+    case "duration":
+      return parseDurationMs(raw, name);
   }
 }
 
@@ -380,6 +549,27 @@ function parseInterval(raw: string, name: string): number {
     throw new UsageError(`option '${name}' is too large: '${raw}'`);
   }
   return seconds;
+}
+
+function parseDurationMs(raw: string, name: string): number {
+  const milliseconds = parseInterval(raw, name) * 1000;
+  if (!Number.isSafeInteger(milliseconds)) {
+    throw new UsageError(`option '${name}' is too large: '${raw}'`);
+  }
+  return milliseconds;
+}
+
+const NUMBER_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
+
+function parseNumber(raw: string, name: string): number {
+  if (!NUMBER_PATTERN.test(raw)) {
+    throw new UsageError(`option '${name}' expects a number; got '${raw}'`);
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value)) {
+    throw new UsageError(`option '${name}' is too large: '${raw}'`);
+  }
+  return value;
 }
 
 function parseInteger(raw: string, name: string): number {
@@ -414,6 +604,33 @@ function cacheValues(values: Record<string, unknown>) {
     ...(database === undefined ? {} : { database }),
     noCache: values["noCache"] ?? false,
   };
+}
+
+function intelligenceConfigValues(
+  values: Record<string, unknown>,
+): IntelligenceConfig {
+  const read = (key: keyof IntelligenceConfig): number =>
+    (values[key] ?? DEFAULT_INTELLIGENCE_CONFIG[key]) as number;
+  return {
+    ownerThreshold: read("ownerThreshold"),
+    minLines: read("minLines"),
+    inactivityWindowMs: read("inactivityWindowMs"),
+    activityWindowMs: read("activityWindowMs"),
+    halfLifeMs: read("halfLifeMs"),
+    driftWindowMs: read("driftWindowMs"),
+    minJoint: read("minJoint"),
+    maxCommitFiles: read("maxCommitFiles"),
+    minWindowTouches: read("minWindowTouches"),
+    minCouplingDelta: read("minCouplingDelta"),
+    minOmissionConfidence: read("minOmissionConfidence"),
+  };
+}
+
+function parseBy(raw: string): "file" | "module" {
+  if (raw === "file" || raw === "module") return raw;
+  throw new UsageError(
+    `option '--by' expects 'file' or 'module'; got '${raw}'\n${TRY_HELP}`,
+  );
 }
 
 function parseChart(raw: string): DatasetKey {
@@ -507,14 +724,100 @@ export async function parseCommand(argv: string[]): Promise<Command> {
     const [action, ...rest] = positionals.slice(1);
     if (action === undefined) {
       throw new UsageError(
-        `inspect needs a subcommand: hotspots or coupling\n${TRY_HELP}`,
+        `inspect needs a subcommand: hotspots or coupling, modules, or one of ${INSIGHT_IDS.join(", ")}\n${TRY_HELP}`,
       );
+    }
+    if ((INSPECT_INSIGHT_ACTIONS as readonly string[]).includes(action)) {
+      const insightAction = action as InspectInsightAction;
+      for (const [key, flag] of used) {
+        if (!INTELLIGENCE_INSPECT_OPTIONS.has(key)) {
+          throw new UsageError(
+            `option '${flag}' is not valid for the inspect ${insightAction} action\n${TRY_HELP}`,
+          );
+        }
+        if (SCOPE_KEYS.has(key) && !SCOPE_INSPECT_ACTIONS.has(insightAction)) {
+          throw new UsageError(
+            `option '${flag}' is not valid for the inspect ${insightAction} action\n${TRY_HELP}`,
+          );
+        }
+        if (key === "by" && !BY_INSPECT_ACTIONS.has(insightAction)) {
+          throw new UsageError(
+            `option '${flag}' is not valid for the inspect ${insightAction} action\n${TRY_HELP}`,
+          );
+        }
+      }
+      const scopeKinds =
+        (values["staged"] === true ? 1 : 0) +
+        (values["worktree"] === true ? 1 : 0) +
+        (values["base"] === undefined ? 0 : 1);
+      if (scopeKinds > 1) {
+        throw new UsageError(
+          `options '--staged', '--worktree', and '--base' cannot be combined\n${TRY_HELP}`,
+        );
+      }
+      if (SCOPE_INSPECT_ACTIONS.has(insightAction) && scopeKinds === 0) {
+        throw new UsageError(
+          `inspect ${insightAction} needs a scope: --staged, --worktree, or --base <ref>\n${TRY_HELP}`,
+        );
+      }
+      let file: string | undefined;
+      let paths: string[];
+      if (insightAction === "related-files") {
+        if (rest.length === 0 || rest[0] === "") {
+          throw new UsageError(
+            `inspect related-files needs a repo-relative file\n${TRY_HELP}`,
+          );
+        }
+        file = rest[0]!;
+        paths = rest.slice(1);
+      } else {
+        paths = rest;
+      }
+      if (paths.length > 1) {
+        throw new UsageError(`unexpected argument '${paths[1]!}'\n${TRY_HELP}`);
+      }
+      const rawBy = values["by"] as string | undefined;
+      const by = rawBy === undefined ? undefined : parseBy(rawBy);
+      const rawBase = values["base"] as string | undefined;
+      return validate(InspectCommandSchema, {
+        command: "inspect",
+        action: insightAction,
+        path: paths[0] ?? DEFAULT_PATH,
+        ref: values["ref"] ?? DEFAULT_REF,
+        ...cacheValues(values),
+        ...(values["limit"] === undefined ? {} : { limit: values["limit"] }),
+        json: values["json"] ?? false,
+        quiet: values["quiet"] ?? false,
+        ...(file === undefined ? {} : { file }),
+        include: values["include"] ?? [],
+        exclude: values["exclude"] ?? [],
+        ignoreWhitespace: values["ignoreWhitespace"] ?? false,
+        workers: values["workers"] ?? DEFAULT_WORKERS,
+        allFiles: values["allFiles"] ?? false,
+        staged: values["staged"] ?? false,
+        worktree: values["worktree"] ?? false,
+        ...(rawBase === undefined ? {} : { base: rawBase }),
+        ...(by === undefined ? {} : { by }),
+        config: intelligenceConfigValues(values),
+      });
+    }
+    if (!LEGACY_INSPECT_ACTIONS.has(action)) {
+      throw new UsageError(
+        `unknown inspect subcommand '${action}'\n${TRY_HELP}`,
+      );
+    }
+    for (const [key, flag] of used) {
+      if (!LEGACY_INSPECT_OPTIONS.has(key)) {
+        throw new UsageError(
+          `option '${flag}' is not valid for the inspect ${action} action\n${TRY_HELP}`,
+        );
+      }
     }
     let file: string | undefined;
     let paths: string[];
     if (action === "hotspots") {
       paths = rest;
-    } else if (action === "coupling") {
+    } else {
       if (rest.length === 0) {
         throw new UsageError(
           `inspect coupling needs a repo-relative file\n${TRY_HELP}`,
@@ -522,10 +825,6 @@ export async function parseCommand(argv: string[]): Promise<Command> {
       }
       file = rest[0]!;
       paths = rest.slice(1);
-    } else {
-      throw new UsageError(
-        `unknown inspect subcommand '${action}'\n${TRY_HELP}`,
-      );
     }
     if (paths.length > 1) {
       throw new UsageError(`unexpected argument '${paths[1]!}'\n${TRY_HELP}`);
