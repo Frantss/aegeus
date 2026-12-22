@@ -4,7 +4,7 @@ import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import packageJson from "../../package.json" with { type: "json" };
 import { buildDatasets } from "../analysis/datasets";
-import type { HistoryOptions } from "../analysis/history";
+import { analyzeHistory, type HistoryOptions } from "../analysis/history";
 import { collectChanges, collectHistory } from "../collectors";
 import { openRepository } from "../git";
 import {
@@ -86,14 +86,6 @@ async function computeAnalysis(
 ): Promise<Analysis> {
   const repo = await raceAbort(signal, openRepository(command.path));
   try {
-    const databasePath = await resolveDatabasePath(
-      command.path,
-      command,
-      signal,
-    );
-    await using store = await openDatabase(databasePath);
-    throwIfAborted(signal);
-
     const tip = await resolveOptionalTip(repo, command.ref, signal);
     if (tip === undefined) {
       const datasets = await buildDatasets(emptyHistory());
@@ -111,22 +103,41 @@ async function computeAnalysis(
       allFiles: command.allFiles,
       signal,
     };
+
+    const runWithHistory = async (
+      history: Awaited<ReturnType<typeof analyzeHistory>>,
+    ): Promise<Analysis> => {
+      let snapshots = 0;
+      const counted = (async function* () {
+        for await (const snapshot of history.snapshots) {
+          snapshots += 1;
+          yield snapshot;
+        }
+      })();
+      const datasets = await raceAbort(
+        signal,
+        Promise.resolve(buildDatasets({ ...history, snapshots: counted })),
+      );
+      throwIfAborted(signal);
+      return { datasets, commits: history.commits.size, snapshots };
+    };
+
+    if (command.noCache) {
+      const history = await analyzeHistory(repo, historyOptions);
+      throwIfAborted(signal);
+      return await runWithHistory(history);
+    }
+
+    const databasePath = await resolveDatabasePath(
+      command.path,
+      command,
+      signal,
+    );
+    await using store = await openDatabase(databasePath);
+    throwIfAborted(signal);
     const history = await collectHistory(repo, store, historyOptions);
     throwIfAborted(signal);
-
-    let snapshots = 0;
-    const counted = (async function* () {
-      for await (const snapshot of history.snapshots) {
-        snapshots += 1;
-        yield snapshot;
-      }
-    })();
-    const datasets = await raceAbort(
-      signal,
-      Promise.resolve(buildDatasets({ ...history, snapshots: counted })),
-    );
-    throwIfAborted(signal);
-    return { datasets, commits: history.commits.size, snapshots };
+    return await runWithHistory(history);
   } finally {
     await repo[Symbol.asyncDispose]();
   }
