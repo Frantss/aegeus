@@ -5,6 +5,6 @@ import "./styles.css";
 
 const mount = document.getElementById("app");
 if (mount === null) {
-  throw new Error("Git of Theseus requires an element with id app.");
+  throw new Error("Aegeus requires an element with id app.");
 }
 render(() => <App />, mount);

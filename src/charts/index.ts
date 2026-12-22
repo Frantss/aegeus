@@ -465,7 +465,7 @@ function wrapSvg(
   description: string,
   body: readonly string[],
 ): string {
-  const id = `theseus-chart-${stableId(`${width}x${height}:${title}:${description}:${body.join("\n")}`)}`;
+  const id = `aegeus-chart-${stableId(`${width}x${height}:${title}:${description}:${body.join("\n")}`)}`;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${id}-title ${id}-desc" font-family="${FONT_FAMILY}">`,
     `<title id="${id}-title">${escapeXml(title)}</title>`,

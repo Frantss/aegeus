@@ -13,7 +13,7 @@ const run = (cwd: string, ...args: string[]) => {
 };
 
 const repository = async (callback: (path: string) => Promise<void>) => {
-  const directory = await mkdtemp(join(tmpdir(), "git-of-theseus-"));
+  const directory = await mkdtemp(join(tmpdir(), "aegeus-"));
   try {
     await callback(directory);
   } finally {

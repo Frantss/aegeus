@@ -20,7 +20,7 @@ const commit = (
 });
 
 const withDirectory = async (run: (directory: string) => Promise<void>) => {
-  const directory = await mkdtemp(join(tmpdir(), "theseus-storage-"));
+  const directory = await mkdtemp(join(tmpdir(), "aegeus-storage-"));
   try {
     await run(directory);
   } finally {

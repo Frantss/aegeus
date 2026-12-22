@@ -16,7 +16,7 @@ type StatusKind = "idle" | "loading" | "ready" | "warn" | "error";
 
 export function App() {
   const boot = parseBootPayload(
-    document.getElementById("theseus-data")?.textContent ?? null,
+    document.getElementById("aegeus-data")?.textContent ?? null,
   );
   if (!boot.ok) return <UnavailableScreen message={boot.message} />;
   return <LiveApp initial={boot.payload} />;
@@ -33,7 +33,7 @@ function TopBar(props: TopBarProps) {
   return (
     <header class="topbar">
       <div class="shell topbar-inner">
-        <span class="brand">Git of Theseus</span>
+        <span class="brand">Aegeus</span>
         <div class="topbar-side">
           <Show
             when={props.live}
@@ -51,7 +51,7 @@ function TopBar(props: TopBarProps) {
               <a
                 class="button button-quiet"
                 href="/report.html"
-                download="theseus-report.html"
+                download="aegeus-report.html"
               >
                 Download HTML report
               </a>
@@ -378,7 +378,7 @@ function Dashboard(props: DashboardProps) {
             from each commit that are still present after a number of years.
             Timestamps are shown in UTC.
           </p>
-          <p class="footer-mark">Git of Theseus</p>
+          <p class="footer-mark">Aegeus</p>
         </footer>
       </div>
     </main>

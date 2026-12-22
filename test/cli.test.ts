@@ -17,7 +17,7 @@ import { cacheDirectory } from "../src/cli/database";
 
 const root = join(import.meta.dir, "..");
 const cli = join(root, "src", "cli", "main.ts");
-const defaultCacheHome = mkdtempSync(join(tmpdir(), "theseus-cli-cache-"));
+const defaultCacheHome = mkdtempSync(join(tmpdir(), "aegeus-cli-cache-"));
 afterAll(() => rm(defaultCacheHome, { recursive: true, force: true }));
 const runCli = (
   args: string[],
@@ -36,7 +36,7 @@ const pngDimensions = (bytes: Buffer) => {
 };
 
 async function withRepository(callback: (path: string) => Promise<void>) {
-  const directory = await mkdtemp(join(tmpdir(), "theseus-cli-"));
+  const directory = await mkdtemp(join(tmpdir(), "aegeus-cli-"));
   try {
     const git = (...args: string[]) => {
       const result = spawnSync("git", args, {
@@ -120,7 +120,7 @@ test("version exits 0 with the package.json version", async () => {
     const result = runCli([flag]);
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
-    expect(result.stdout).toBe(`theseus ${packageInfo.version ?? "0.0.0"}\n`);
+    expect(result.stdout).toBe(`aegeus ${packageInfo.version ?? "0.0.0"}\n`);
   }
 });
 
@@ -139,7 +139,7 @@ test("usage errors exit 2", () => {
 });
 
 test("runtime errors exit 1 without partial exports", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "theseus-cli-bad-"));
+  const directory = await mkdtemp(join(tmpdir(), "aegeus-cli-bad-"));
   try {
     const output = join(directory, "out");
     const result = runCli([directory, "--output", output]);
@@ -170,7 +170,7 @@ test("prints summary and quiet suppresses it", async () => {
 
 test("exports all six datasets and preserves unrelated files", async () => {
   await withRepository(async (path) => {
-    const output = await mkdtemp(join(tmpdir(), "theseus-cli-out-"));
+    const output = await mkdtemp(join(tmpdir(), "aegeus-cli-out-"));
     try {
       await writeFile(join(output, "keep.txt"), "keep\n");
       const result = runCli(["analyze", path, "--output", output, "--quiet"]);
@@ -223,7 +223,7 @@ test("rejects options and values that do not fit the command", () => {
 });
 
 test("report fails before writing when the path is not a repository", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "theseus-cli-report-bad-"));
+  const directory = await mkdtemp(join(tmpdir(), "aegeus-cli-report-bad-"));
   try {
     const output = join(directory, "report.html");
     const result = runCli(["report", directory, "--output", output]);
@@ -238,7 +238,7 @@ test("report fails before writing when the path is not a repository", async () =
 
 test("writes an HTML report to the output file", async () => {
   await withRepository(async (path) => {
-    const directory = await mkdtemp(join(tmpdir(), "theseus-cli-html-"));
+    const directory = await mkdtemp(join(tmpdir(), "aegeus-cli-html-"));
     try {
       const output = join(directory, "report.html");
       const result = runCli(["report", path, "--output", output, "--quiet"]);
@@ -247,7 +247,7 @@ test("writes an HTML report to the output file", async () => {
       expect(result.stdout).toBe("");
       const html = await readFile(output, "utf8");
       expect(html).toContain("<!doctype html>");
-      expect(html).toContain('id="theseus-data"');
+      expect(html).toContain('id="aegeus-data"');
       expect(await readdir(directory)).toEqual(["report.html"]);
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -257,13 +257,13 @@ test("writes an HTML report to the output file", async () => {
 
 test("writes the default HTML report into the working directory", async () => {
   await withRepository(async (path) => {
-    const directory = await mkdtemp(join(tmpdir(), "theseus-cli-default-"));
+    const directory = await mkdtemp(join(tmpdir(), "aegeus-cli-default-"));
     try {
       const result = runCli(["report", path], directory);
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
-      expect(result.stdout).toContain("Wrote report to theseus.html");
-      expect(await readdir(directory)).toEqual(["theseus.html"]);
+      expect(result.stdout).toContain("Wrote report to aegeus.html");
+      expect(await readdir(directory)).toEqual(["aegeus.html"]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -272,7 +272,7 @@ test("writes the default HTML report into the working directory", async () => {
 
 test("writes one PNG chart inferred from a .png output", async () => {
   await withRepository(async (path) => {
-    const directory = await mkdtemp(join(tmpdir(), "theseus-cli-png-"));
+    const directory = await mkdtemp(join(tmpdir(), "aegeus-cli-png-"));
     try {
       const output = join(directory, "cohorts.png");
       const result = runCli(["report", path, "--output", output, "--quiet"]);
@@ -292,7 +292,7 @@ test("writes one PNG chart inferred from a .png output", async () => {
 
 test("writes a selected PNG chart into a directory", async () => {
   await withRepository(async (path) => {
-    const directory = await mkdtemp(join(tmpdir(), "theseus-cli-png-one-"));
+    const directory = await mkdtemp(join(tmpdir(), "aegeus-cli-png-one-"));
     try {
       await writeFile(join(directory, "keep.txt"), "keep\n");
       const output = join(directory, "charts");
@@ -323,25 +323,25 @@ test("writes a selected PNG chart into a directory", async () => {
 
 test("resolves user cache directories by platform and environment", () => {
   expect(cacheDirectory({ XDG_CACHE_HOME: "/cache" }, "darwin")).toBe(
-    "/cache/theseus",
+    "/cache/aegeus",
   );
   expect(cacheDirectory({ HOME: "/home/user" }, "darwin")).toBe(
-    "/home/user/Library/Caches/theseus",
+    "/home/user/Library/Caches/aegeus",
   );
   expect(cacheDirectory({ HOME: "/home/user" }, "linux")).toBe(
-    "/home/user/.cache/theseus",
+    "/home/user/.cache/aegeus",
   );
   expect(
     cacheDirectory({ HOME: "/home/user", XDG_CACHE_HOME: "relative" }, "linux"),
-  ).toBe("/home/user/.cache/theseus");
+  ).toBe("/home/user/.cache/aegeus");
   expect(
     cacheDirectory({ LOCALAPPDATA: "C:/Local" }, "win32").replaceAll("\\", "/"),
-  ).toMatch(/theseus/);
+  ).toMatch(/aegeus/);
 });
 
 test("uses one persistent user cache per canonical repository outside the checkout", async () => {
   await withRepository(async (path) => {
-    const container = await mkdtemp(join(tmpdir(), "theseus-cli-cache-test-"));
+    const container = await mkdtemp(join(tmpdir(), "aegeus-cli-cache-test-"));
     const cacheHome = join(container, "cache");
     const alias = join(container, "repo-link");
     try {
@@ -354,7 +354,7 @@ test("uses one persistent user cache per canonical repository outside the checko
       expect(first.stderr).toBe("");
       expect((await readdir(path)).sort()).toEqual(before);
 
-      const cacheFiles = await readdir(join(cacheHome, "theseus"));
+      const cacheFiles = await readdir(join(cacheHome, "aegeus"));
       expect(cacheFiles).toHaveLength(1);
       expect(cacheFiles[0]).toEndWith(".sqlite");
 
@@ -363,7 +363,7 @@ test("uses one persistent user cache per canonical repository outside the checko
       });
       expect(second.status).toBe(0);
       expect(second.stderr).toBe("");
-      expect(await readdir(join(cacheHome, "theseus"))).toEqual(cacheFiles);
+      expect(await readdir(join(cacheHome, "aegeus"))).toEqual(cacheFiles);
     } finally {
       await rm(container, { recursive: true, force: true });
     }
@@ -372,7 +372,7 @@ test("uses one persistent user cache per canonical repository outside the checko
 
 test("runs analyze, inspect and report from an alternate working directory", async () => {
   await withRepository(async (path) => {
-    const container = await mkdtemp(join(tmpdir(), "theseus-cli-alt-cwd-"));
+    const container = await mkdtemp(join(tmpdir(), "aegeus-cli-alt-cwd-"));
     const cwd = join(container, "work");
     const cacheHome = join(container, "cache");
     try {
@@ -398,7 +398,7 @@ test("runs analyze, inspect and report from an alternate working directory", asy
         XDG_CACHE_HOME: cacheHome,
       });
       expect(report.status).toBe(0);
-      expect(await readdir(cwd)).toEqual(["theseus.html"]);
+      expect(await readdir(cwd)).toEqual(["aegeus.html"]);
     } finally {
       await rm(container, { recursive: true, force: true });
     }
@@ -407,7 +407,7 @@ test("runs analyze, inspect and report from an alternate working directory", asy
 
 test("uses an in-memory database with --no-cache", async () => {
   await withRepository(async (path) => {
-    const container = await mkdtemp(join(tmpdir(), "theseus-cli-memory-"));
+    const container = await mkdtemp(join(tmpdir(), "aegeus-cli-memory-"));
     const cacheHome = join(container, "cache");
     try {
       const before = (await readdir(path)).sort();
@@ -416,7 +416,7 @@ test("uses an in-memory database with --no-cache", async () => {
       });
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
-      expect(existsSync(join(cacheHome, "theseus"))).toBe(false);
+      expect(existsSync(join(cacheHome, "aegeus"))).toBe(false);
       expect((await readdir(path)).sort()).toEqual(before);
     } finally {
       await rm(container, { recursive: true, force: true });
@@ -426,7 +426,7 @@ test("uses an in-memory database with --no-cache", async () => {
 
 test("uses an explicit database path and never clobbers an unrelated file", async () => {
   await withRepository(async (path) => {
-    const container = await mkdtemp(join(tmpdir(), "theseus-cli-database-"));
+    const container = await mkdtemp(join(tmpdir(), "aegeus-cli-database-"));
     const cacheHome = join(container, "cache");
     const explicit = join(path, "explicit.sqlite");
     try {
@@ -436,7 +436,7 @@ test("uses an explicit database path and never clobbers an unrelated file", asyn
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
       expect(existsSync(explicit)).toBe(true);
-      expect(existsSync(join(cacheHome, "theseus"))).toBe(false);
+      expect(existsSync(join(cacheHome, "aegeus"))).toBe(false);
 
       const unrelated = join(container, "unrelated.txt");
       await writeFile(unrelated, "keep this file\n");
@@ -456,13 +456,13 @@ test("uses an explicit database path and never clobbers an unrelated file", asyn
 
 test("writes all six PNG charts into the default output directory", async () => {
   await withRepository(async (path) => {
-    const directory = await mkdtemp(join(tmpdir(), "theseus-cli-png-all-"));
+    const directory = await mkdtemp(join(tmpdir(), "aegeus-cli-png-all-"));
     try {
       const result = runCli(["report", path, "--format", "png"], directory);
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
-      expect(result.stdout).toContain("Wrote 6 charts to theseus-charts");
-      const output = join(directory, "theseus-charts");
+      expect(result.stdout).toContain("Wrote 6 charts to aegeus-charts");
+      const output = join(directory, "aegeus-charts");
       const names = (await readdir(output)).sort();
       expect(names).toEqual([
         "authors.png",

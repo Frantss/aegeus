@@ -160,7 +160,7 @@ test("produces deterministic ids and markup for the same input", () => {
   const second = renderChart(data, "authors");
   expect(first).toBe(second);
   expect(first).toMatch(
-    /aria-labelledby="theseus-chart-[a-z0-9]+-title theseus-chart-[a-z0-9]+-desc"/,
+    /aria-labelledby="aegeus-chart-[a-z0-9]+-title aegeus-chart-[a-z0-9]+-desc"/,
   );
 });
 

@@ -18,16 +18,16 @@ export function cacheDirectory(
 ): string {
   const xdg = env["XDG_CACHE_HOME"];
   if (xdg !== undefined && xdg !== "" && isAbsolute(xdg))
-    return join(xdg, "theseus");
+    return join(xdg, "aegeus");
   if (platform === "darwin")
-    return join(homeDirectory(env), "Library", "Caches", "theseus");
+    return join(homeDirectory(env), "Library", "Caches", "aegeus");
   if (platform === "win32") {
     const local = env["LOCALAPPDATA"];
     return local !== undefined && local !== ""
-      ? join(local, "theseus", "Cache")
-      : join(homeDirectory(env), "AppData", "Local", "theseus", "Cache");
+      ? join(local, "aegeus", "Cache")
+      : join(homeDirectory(env), "AppData", "Local", "aegeus", "Cache");
   }
-  return join(homeDirectory(env), ".cache", "theseus");
+  return join(homeDirectory(env), ".cache", "aegeus");
 }
 
 function homeDirectory(env: NodeJS.ProcessEnv): string {

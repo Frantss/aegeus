@@ -92,7 +92,7 @@ const readOutput = async (directory: string): Promise<AnalyzerOutput> => ({
 });
 
 test("analyze matches the reference analyzer on a deterministic fixture", async () => {
-  const temporary = await mkdtemp(join(tmpdir(), "git-of-theseus-parity-"));
+  const temporary = await mkdtemp(join(tmpdir(), "aegeus-parity-"));
   try {
     const fixture = join(temporary, "fixture");
     const output = join(temporary, "output");

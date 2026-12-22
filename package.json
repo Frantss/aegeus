@@ -1,5 +1,5 @@
 {
-  "name": "git-of-theseus",
+  "name": "aegeus",
   "version": "0.1.0-dev",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "bun": "1.5.x"
   },
   "bin": {
-    "theseus": "./src/cli/main.ts"
+    "aegeus": "./src/cli/main.ts"
   },
   "scripts": {
     "build": "bun run scripts/build.ts",

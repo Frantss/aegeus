@@ -21,7 +21,7 @@ const run = (cwd: string, ...args: string[]) => {
 };
 
 const temporary = async (callback: (root: string) => Promise<void>) => {
-  const directory = await mkdtemp(join(tmpdir(), "theseus-shallow-cache-"));
+  const directory = await mkdtemp(join(tmpdir(), "aegeus-shallow-cache-"));
   try {
     await callback(directory);
   } finally {
@@ -168,7 +168,7 @@ test("shallow clone deepening and unshallow bypass and later populate the store"
     run(shallow, "config", "user.name", "Test User");
     run(shallow, "config", "user.email", "test@example.org");
 
-    await using store = await openStore(join(root, "theseus.db"));
+    await using store = await openStore(join(root, "aegeus.db"));
     await using repo = await openRepository(shallow, { driver: gitCli() });
     const options: HistoryOptions = { ...defaults, ref: "main" };
 
@@ -255,7 +255,7 @@ test("active replacements and grafts bypass the store in worktrees", async () =>
     await writeFile(join(directory, "c.py"), "c\n");
     const c2 = commit(directory, "add c", "2024-01-03T00:00:00Z");
 
-    await using store = await openStore(join(root, "theseus.db"));
+    await using store = await openStore(join(root, "aegeus.db"));
     await using repo = await openRepository(directory, { driver: gitCli() });
     const options: HistoryOptions = { ...defaults, ref: "main" };
     await snapshotsOf(await collectHistory(repo, store, options));

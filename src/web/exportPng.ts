@@ -41,7 +41,7 @@ export async function exportChartPng(
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     const blob = await canvasToBlob(canvas);
-    const filename = `theseus-${key}.png`;
+    const filename = `aegeus-${key}.png`;
     downloadBlob(blob, filename);
     return filename;
   } finally {

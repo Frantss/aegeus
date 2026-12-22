@@ -10,10 +10,10 @@ const MAX_WORKERS = 64;
 const DEFAULT_PORT = 7272;
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
-const DEFAULT_HTML_OUTPUT = "theseus.html";
-const DEFAULT_PNG_DIRECTORY = "theseus-charts";
+const DEFAULT_HTML_OUTPUT = "aegeus.html";
+const DEFAULT_PNG_DIRECTORY = "aegeus-charts";
 const DEFAULT_PNG_CHART = "cohorts";
-const TRY_HELP = "Try 'theseus --help'.";
+const TRY_HELP = "Try 'aegeus --help'.";
 
 export const DATASET_KEYS = [
   "authors",
@@ -27,9 +27,9 @@ export const DATASET_KEYS = [
 export type DatasetKey = (typeof DATASET_KEYS)[number];
 export type ReportFormat = "html" | "png";
 
-export const USAGE = `Usage: theseus [command] [path] [options]
-       theseus inspect hotspots [repo] [options]
-       theseus inspect coupling <repo-relative-file> [repo] [options]
+export const USAGE = `Usage: aegeus [command] [path] [options]
+       aegeus inspect hotspots [repo] [options]
+       aegeus inspect coupling <repo-relative-file> [repo] [options]
 
 Commands:
   analyze   Analyze the history of a Git repository (default)

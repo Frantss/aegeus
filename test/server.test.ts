@@ -15,7 +15,7 @@ interface Fixture {
 async function withRepository(
   callback: (fixture: Fixture) => Promise<void>,
 ): Promise<void> {
-  const directory = await mkdtemp(join(tmpdir(), "theseus-server-"));
+  const directory = await mkdtemp(join(tmpdir(), "aegeus-server-"));
   try {
     const git = (...args: string[]) => {
       const result = spawnSync("git", args, {
@@ -81,7 +81,7 @@ function startServer(
 
 function bootPayload(html: string): BootPayload {
   const match =
-    /<script type="application\/json" id="theseus-data">([\s\S]*?)<\/script>/.exec(
+    /<script type="application\/json" id="aegeus-data">([\s\S]*?)<\/script>/.exec(
       html,
     );
   if (match === null) throw new Error("Missing boot payload");

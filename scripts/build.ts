@@ -7,7 +7,7 @@ const result = await Bun.build({
   target: "bun",
   tsconfig: "tsconfig.base.json",
   compile: {
-    outfile: "dist/theseus",
+    outfile: "dist/aegeus",
     aot: true,
   },
 });

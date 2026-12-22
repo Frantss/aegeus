@@ -467,7 +467,7 @@ function assertCompatibleExistingDatabase(path: string): void {
   }
   if (applicationId !== EXPECTED_APPLICATION_ID) {
     throw new Error(
-      `Refusing to open ${path}: not a Theseus store (application_id ${applicationId})`,
+      `Refusing to open ${path}: not a Aegeus store (application_id ${applicationId})`,
     );
   }
   if (userVersion !== EXPECTED_USER_VERSION) {

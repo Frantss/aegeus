@@ -19,7 +19,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 function createRepo(): string {
-  const cwd = mkdtempSync(join(tmpdir(), "git-of-theseus-"));
+  const cwd = mkdtempSync(join(tmpdir(), "aegeus-"));
   try {
     git(cwd, "init", "-q");
     git(cwd, "config", "user.name", "Test");

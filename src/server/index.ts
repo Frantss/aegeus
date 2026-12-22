@@ -94,7 +94,7 @@ function htmlResponse(html: string, attachment: boolean): Response {
   };
   if (attachment) {
     headers["content-disposition"] =
-      'attachment; filename="theseus-report.html"';
+      'attachment; filename="aegeus-report.html"';
   }
   return new Response(html, { headers });
 }

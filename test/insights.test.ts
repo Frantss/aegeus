@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 
 const root = join(import.meta.dir, "..");
 const cli = join(root, "src", "cli", "main.ts");
-const defaultCacheHome = mkdtempSync(join(tmpdir(), "theseus-insights-cache-"));
+const defaultCacheHome = mkdtempSync(join(tmpdir(), "aegeus-insights-cache-"));
 afterAll(() => rm(defaultCacheHome, { recursive: true, force: true }));
 
 const runCli = (args: string[], environment: Record<string, string> = {}) =>
@@ -48,7 +48,7 @@ async function writeFiles(directory: string, files: Files): Promise<void> {
 async function withRepository(
   callback: (fixture: RepoFixture) => Promise<void>,
 ): Promise<void> {
-  const directory = await mkdtemp(join(tmpdir(), "theseus-insights-"));
+  const directory = await mkdtemp(join(tmpdir(), "aegeus-insights-"));
   try {
     const git = (...args: string[]): string => {
       const result = spawnSync("git", args, {
@@ -319,7 +319,7 @@ test("analysis, reports and inspect handle an empty repository", async () => {
     expect(coupling.status).toBe(0);
     expect(coupling.stdout).toBe("[]\n");
 
-    const output = await mkdtemp(join(tmpdir(), "theseus-empty-report-"));
+    const output = await mkdtemp(join(tmpdir(), "aegeus-empty-report-"));
     try {
       const report = runCli([
         "report",
@@ -340,7 +340,7 @@ test("analysis, reports and inspect handle an empty repository", async () => {
 test("inspect uses persistent cache, explicit databases and --no-cache", async () => {
   await withRepository(async ({ path, commit }) => {
     await commit({ "a.ts": "1\n" }, "one", "2024-01-01T00:00:00Z");
-    const container = await mkdtemp(join(tmpdir(), "theseus-insights-db-"));
+    const container = await mkdtemp(join(tmpdir(), "aegeus-insights-db-"));
     const cacheHome = join(container, "cache");
     try {
       const memory = runCli(
@@ -349,7 +349,7 @@ test("inspect uses persistent cache, explicit databases and --no-cache", async (
       );
       expect(memory.status).toBe(0);
       expect(JSON.parse(memory.stdout)).toEqual([{ path: "a.ts", count: 1 }]);
-      expect(existsSync(join(cacheHome, "theseus"))).toBe(false);
+      expect(existsSync(join(cacheHome, "aegeus"))).toBe(false);
 
       const explicit = join(container, "explicit.sqlite");
       const explicitRun = runCli(
@@ -358,14 +358,14 @@ test("inspect uses persistent cache, explicit databases and --no-cache", async (
       );
       expect(explicitRun.status).toBe(0);
       expect(existsSync(explicit)).toBe(true);
-      expect(existsSync(join(cacheHome, "theseus"))).toBe(false);
+      expect(existsSync(join(cacheHome, "aegeus"))).toBe(false);
 
       const first = runCli(["inspect", "hotspots", path, "--json"], {
         XDG_CACHE_HOME: cacheHome,
       });
       expect(first.status).toBe(0);
       expect(JSON.parse(first.stdout)).toEqual([{ path: "a.ts", count: 1 }]);
-      const cacheDirectory = join(cacheHome, "theseus");
+      const cacheDirectory = join(cacheHome, "aegeus");
       const cacheFiles = await readdir(cacheDirectory);
       expect(cacheFiles).toHaveLength(1);
       expect(cacheFiles[0]).toEndWith(".sqlite");

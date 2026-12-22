@@ -25,7 +25,7 @@ const run = (cwd: string, ...args: string[]) => {
 };
 
 const repository = async (callback: (path: string) => Promise<void>) => {
-  const directory = await mkdtemp(join(tmpdir(), "git-of-theseus-revisions-"));
+  const directory = await mkdtemp(join(tmpdir(), "aegeus-revisions-"));
   try {
     await callback(directory);
   } finally {
@@ -107,7 +107,7 @@ test("history analysis avoids revision resolution per file and per repeated snap
     const wrapper = join(bin, "git");
     await writeFile(
       wrapper,
-      `#!/bin/sh\nprintf '%s\\n' "$*" >> "$THESEUS_GIT_LOG"\nexec "$THESEUS_REAL_GIT" "$@"\n`,
+      `#!/bin/sh\nprintf '%s\\n' "$*" >> "$AEGEUS_GIT_LOG"\nexec "$AEGEUS_REAL_GIT" "$@"\n`,
     );
     await chmod(wrapper, 0o755);
 
@@ -127,8 +127,8 @@ console.log(JSON.stringify(snapshots));
       env: {
         ...process.env,
         PATH: `${bin}:${process.env.PATH ?? ""}`,
-        THESEUS_GIT_LOG: logPath,
-        THESEUS_REAL_GIT: realGit,
+        AEGEUS_GIT_LOG: logPath,
+        AEGEUS_REAL_GIT: realGit,
       },
     });
     if (result.status !== 0)

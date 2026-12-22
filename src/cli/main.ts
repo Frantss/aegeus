@@ -189,7 +189,7 @@ async function writeDatasets(
     return {
       temporary: join(
         output,
-        `.theseus-${key}-${process.pid}-${randomUUID()}.tmp`,
+        `.aegeus-${key}-${process.pid}-${randomUUID()}.tmp`,
       ),
       destination: join(output, `${key}.json`),
       content: `${serialized}\n`,
@@ -239,7 +239,7 @@ async function writeOutputFile(
   await mkdir(directory, { recursive: true });
   const temporary = join(
     directory,
-    `.theseus-${basename(destination)}-${process.pid}-${randomUUID()}.tmp`,
+    `.aegeus-${basename(destination)}-${process.pid}-${randomUUID()}.tmp`,
   );
   try {
     await writeFile(temporary, content, { flag: "wx" });
@@ -445,7 +445,7 @@ export async function main(argv = Bun.argv.slice(2)): Promise<number> {
     if (error instanceof UsageError) {
       const hint = error.message.includes("--help")
         ? ""
-        : "\nTry 'theseus --help'.";
+        : "\nTry 'aegeus --help'.";
       process.stderr.write(`${error.message}${hint}\n`);
       return 2;
     }
@@ -457,7 +457,7 @@ export async function main(argv = Bun.argv.slice(2)): Promise<number> {
       process.stdout.write(`${USAGE}\n`);
       return 0;
     case "version":
-      process.stdout.write(`theseus ${version}\n`);
+      process.stdout.write(`aegeus ${version}\n`);
       return 0;
     case "analyze":
       return analyze(command);

@@ -245,7 +245,7 @@ const report = (
   workers: 2,
   quiet: false,
   allFiles: false,
-  output: "theseus.html",
+  output: "aegeus.html",
   format: "html",
   noCache: false,
   ...overrides,
@@ -325,11 +325,11 @@ test("infers PNG from a .png output and defaults to the cohorts chart", async ()
 
 test("writes every chart into a directory when no chart is given", async () => {
   expect(await parseCommand(["report", "--format", "png"])).toEqual(
-    report({ output: "theseus-charts", format: "png" }),
+    report({ output: "aegeus-charts", format: "png" }),
   );
   expect(
     await parseCommand(["report", "--format", "png", "--chart", "dirs"]),
-  ).toEqual(report({ output: "theseus-charts", format: "png", chart: "dirs" }));
+  ).toEqual(report({ output: "aegeus-charts", format: "png", chart: "dirs" }));
   expect(
     await parseCommand(["report", "--format", "png", "--output", "charts"]),
   ).toEqual(report({ output: "charts", format: "png" }));

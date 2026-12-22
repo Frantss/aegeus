@@ -43,7 +43,7 @@ const run = (cwd: string, ...args: string[]) => {
 };
 
 const temporary = async (callback: (root: string) => Promise<void>) => {
-  const directory = await mkdtemp(join(tmpdir(), "git-of-theseus-collectors-"));
+  const directory = await mkdtemp(join(tmpdir(), "aegeus-collectors-"));
   try {
     await callback(directory);
   } finally {
@@ -275,7 +275,7 @@ test("collectHistory and collectChanges avoid repeated Git collection", async ()
     const c1 = commit(directory, "edit", "2024-01-02T00:00:00Z");
     const c2 = commitEmpty(directory, "empty", "2024-01-03T00:00:00Z");
 
-    await using rawStore = await openStore(join(root, "theseus.db"));
+    await using rawStore = await openStore(join(root, "aegeus.db"));
     const store = countingStore(rawStore);
     await using rawRepo = await openRepository(directory, { driver: gitCli() });
     const repo = countingRepository(rawRepo);
@@ -342,7 +342,7 @@ test("append refresh persists only new commits, changes and blames", async () =>
     await writeFile(join(directory, "b.py"), "b1\n");
     const c1 = commit(directory, "add b", "2024-01-02T00:00:00Z");
 
-    await using rawStore = await openStore(join(root, "theseus.db"));
+    await using rawStore = await openStore(join(root, "aegeus.db"));
     const store = countingStore(rawStore);
     await using rawRepo = await openRepository(directory, { driver: gitCli() });
     const repo = countingRepository(rawRepo);
@@ -408,7 +408,7 @@ test("reuses stored metadata across branches and rewinds", async () =>
     const c2 = commit(directory, "main", "2024-01-03T00:00:00Z");
     const c3 = commitMerge(directory, "2024-01-04T00:00:00Z");
 
-    await using rawStore = await openStore(join(root, "theseus.db"));
+    await using rawStore = await openStore(join(root, "aegeus.db"));
     const store = countingStore(rawStore);
     await using rawRepo = await openRepository(directory, { driver: gitCli() });
     const repo = countingRepository(rawRepo);
@@ -493,7 +493,7 @@ test("handles shallow repository boundaries", async () =>
     run(shallow, "config", "user.name", "Test User");
     run(shallow, "config", "user.email", "test@example.org");
 
-    await using rawStore = await openStore(join(root, "theseus.db"));
+    await using rawStore = await openStore(join(root, "aegeus.db"));
     const store = countingStore(rawStore);
     await using rawRepo = await openRepository(shallow, { driver: gitCli() });
     const repo = countingRepository(rawRepo);
@@ -559,7 +559,7 @@ test("recovers from failed blame and change collections", async () =>
     await writeFile(join(directory, "d.py"), "d\n");
     const c2 = commit(directory, "add d", "2024-01-03T00:00:00Z");
 
-    await using rawStore = await openStore(join(root, "theseus.db"));
+    await using rawStore = await openStore(join(root, "aegeus.db"));
     await using rawRepo = await openRepository(directory, { driver: gitCli() });
     await collectChanges(rawRepo, rawStore, { ref: c1 });
     expect(rawStore.hasChanges(c1)).toBe(true);
@@ -655,7 +655,7 @@ test("collectHistory matches no-store dataset JSON on the fixture", async () =>
   temporary(async (root) => {
     const directory = join(root, "fixture");
     await buildFixture(directory);
-    await using store = await openStore(join(root, "theseus.db"));
+    await using store = await openStore(join(root, "aegeus.db"));
     await using repo = await openRepository(directory, { driver: gitCli() });
     const cases: Array<Partial<HistoryOptions>> = [
       { ref: "master", interval: 0 },
@@ -695,7 +695,7 @@ test("keys blame observations by revision, path and whitespace option", async ()
     await writeFile(join(directory, "w.py"), "x  = 1\n");
     const c1 = commit(directory, "spacing", "2024-01-02T00:00:00Z");
 
-    await using rawStore = await openStore(join(root, "theseus.db"));
+    await using rawStore = await openStore(join(root, "aegeus.db"));
     const store = countingStore(rawStore);
     await using rawRepo = await openRepository(directory, { driver: gitCli() });
     const repo = countingRepository(rawRepo);

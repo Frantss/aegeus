@@ -15,7 +15,7 @@ const run = (cwd: string, ...args: string[]) => {
 };
 
 const withRepo = async (fn: (dir: string) => Promise<void>) => {
-  const dir = await mkdtemp(join(tmpdir(), "theseus-forward-"));
+  const dir = await mkdtemp(join(tmpdir(), "aegeus-forward-"));
   try {
     run(dir, "init", "-b", "main");
     run(dir, "config", "user.name", "Test User");

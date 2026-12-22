@@ -8,7 +8,7 @@ const fixture: Datasets = await Bun.file(
 ).json();
 
 const DATA_SCRIPT =
-  /<script type="application\/json" id="theseus-data">([\s\S]*?)<\/script>/;
+  /<script type="application\/json" id="aegeus-data">([\s\S]*?)<\/script>/;
 const MODULE_SCRIPT = /<script type="module">([\s\S]*?)<\/script>/;
 const STYLE = /<style>([\s\S]*?)<\/style>/;
 
@@ -85,7 +85,7 @@ test("keeps the report self-contained and offline", () => {
 
   expect(style.length).toBeGreaterThan(0);
   expect(script.length).toBeGreaterThan(0);
-  expect(script).toContain("theseus-data");
+  expect(script).toContain("aegeus-data");
 
   const head = html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
   expect(head.match(/<meta\b[^>]*>/g)).toEqual([
