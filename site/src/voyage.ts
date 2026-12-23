@@ -48,7 +48,7 @@ export function mountVoyage(root: HTMLElement) {
         section.inert = root.hasAttribute("data-pinned") && i !== index;
       });
       next.href = "#" + sections[(index + 1) % sections.length].id;
-      next.querySelector("span")!.textContent = sections[index].dataset.label!;
+      next.ariaLabel = next.title = sections[index].dataset.label!;
       next.querySelector("svg")!.style.transform =
         index === sections.length - 1 ? "rotate(180deg)" : "";
       output.textContent = `0${index + 1} / 06`;

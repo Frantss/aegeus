@@ -43,7 +43,7 @@ header {
 }
 footer {
   bottom: 0;
-  border-top: 1px solid var(--line);
+  gap: 16px;
 }
 header a:first-child {
   font: 600 clamp(27px, 2.4vw, 42px) var(--serif);
@@ -314,11 +314,12 @@ output {
 }
 #meter {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 16px;
 }
 #track {
-  width: min(22vw, 360px);
+  flex: 1;
   height: 2px;
   background: var(--line);
 }
@@ -328,11 +329,20 @@ output {
   transform-origin: left;
   transform: scaleX(0);
 }
+#next {
+  width: 44px;
+  justify-content: center;
+  border: 1px solid #648b98;
+  border-radius: 50%;
+}
+#next:hover {
+  border-color: var(--teal);
+}
 #next svg {
-  width: 18px;
-  height: 30px;
-  stroke: var(--teal);
-  stroke-width: 1.5;
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  stroke-width: 1.8;
   fill: none;
 }
 header:before,
@@ -388,9 +398,6 @@ footer:before {
   }
   small {
     margin-bottom: 0.7em;
-  }
-  #track {
-    display: none;
   }
   footer,
   header {

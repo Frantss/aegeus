@@ -48,7 +48,7 @@ function Landing() {
           ></canvas>
         </figure>
         <div id="text">
-          <section id="ship" data-label="Scroll to explore Aegeus">
+          <section id="ship" data-label="See code age">
             <div>
               <h1>
                 How much <br />
@@ -103,7 +103,7 @@ function Landing() {
               </p>
             </div>
           </section>
-          <section id="growth" data-label="Explore your repository">
+          <section id="growth" data-label="See dashboard and report options">
             <div>
               <small>Code survival · src/analysis</small>
               <h2>
@@ -144,18 +144,17 @@ function Landing() {
         </div>
       </main>
       <footer>
-        <a href="#origin" id="next">
-          <svg viewBox="0 0 20 36" aria-hidden="true">
-            <path d="M10 1V34M2 25L10 34L18 25" />
-          </svg>
-          <span>Scroll to explore Aegeus</span>
-        </a>
         <div id="meter">
           <div id="track">
             <div id="fill"></div>
           </div>
           <output>01 / 06</output>
         </div>
+        <a href="#origin" id="next" aria-label="See code age">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 9l7 7 7-7" />
+          </svg>
+        </a>
       </footer>
     </div>
   );
