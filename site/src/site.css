@@ -126,8 +126,8 @@ section[inert] > div {
 section {
   scroll-margin-top: -40svh;
 }
-section:first-child,
-section:last-child {
+#text > section:first-child,
+#text > section:last-child {
   min-height: 100svh;
   scroll-margin-top: 0;
 }
@@ -660,8 +660,8 @@ footer:before {
     right: 0;
   }
   section,
-  section:first-child,
-  section:last-child {
+  #text > section:first-child,
+  #text > section:last-child {
     min-height: 70svh;
     padding: 2rem 0;
   }
@@ -682,12 +682,12 @@ footer:before {
     margin: 0;
   }
   section,
-  section:first-child,
-  section:last-child {
+  #text > section:first-child,
+  #text > section:last-child {
     min-height: 0;
     padding: var(--bar) 0 0;
   }
-  section:last-child {
+  #text > section:last-child {
     padding-bottom: var(--bar);
   }
 }

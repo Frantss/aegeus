@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { onSettled } from "solid-js";
-import { mountVoyage } from "../voyage";
+import { Hydration, NoHydration } from "solid-js";
 import { QuickStart } from "../QuickStart";
-import { HistoryChart } from "../HistoryChart";
+import { ChartSections } from "../ChartSections";
 export const Route = createFileRoute("/")({ component: Landing });
 
 function GitHubLink() {
@@ -26,136 +25,83 @@ function GitHubLink() {
   );
 }
 
-function Landing() {
-  let root!: HTMLDivElement;
-  onSettled(() => mountVoyage(root));
+function RunPanel(props: { id: string }) {
   return (
-    <div
-      ref={(element) => {
-        root = element;
-      }}
-    >
-      <header>
-        <a href="#ship">Aegeus</a>
-        <GitHubLink />
-      </header>
-      <main>
-        <figure>
-          <canvas
-            width="1700"
-            height="1460"
-            role="img"
-            aria-label="An exploded drawing of a ship. Sail panels, mast, crossbeam, railings, deck and hull separate in stages. Teal marks the replacements."
-          ></canvas>
-        </figure>
-        <div id="text">
-          <section id="ship" data-label="See code age">
-            <div>
-              <h1>
-                How much <br />
-                of your code <br />
-                <em>survives?</em>
-              </h1>
-              <p>
-                Run Aegeus in your Git repository to see which lines survive
-                each rewrite and who wrote them.
-              </p>
-              <QuickStart id="intro" />
-            </div>
-          </section>
-          <section id="origin" data-label="See contributions">
-            <div>
-              <h2>
-                When was <br />
-                it <em>written?</em>
-              </h2>
-              <p>
-                Each band tracks a year’s code. Lighter bands show newer lines.
-              </p>
-              <HistoryChart
-                chart="cohorts"
-                title="Lines by year added"
-                alt="Lines of code from 2016 to 2023, stacked from the oldest year in dark blue to the newest in light blue."
-              />
-            </div>
-          </section>
-          <section id="attribution" data-label="See directories">
-            <div>
-              <h2>
-                Whose work <br />
-                <em>remains?</em>
-              </h2>
-              <p>Erik Bernhardsson last edited 675 of the 1,049 lines.</p>
-              <HistoryChart
-                chart="authors"
-                title="Lines by author"
-                alt="Lines of code by author from 2016 to 2023. Erik Bernhardsson’s work accounts for 675 of the final 1,049 lines."
-              />
-            </div>
-          </section>
-          <section id="directories" data-label="See code survival">
-            <div>
-              <h2>
-                Where did <br />
-                it <em>grow?</em>
-              </h2>
-              <p>
-                The Python package grew to 989 lines. Just 60 lines sit outside
-                it.
-              </p>
-              <HistoryChart
-                chart="dirs"
-                title="Lines by directory"
-                alt="The git_of_theseus directory accounts for 989 lines, the repository root for 42 and container for 18."
-              />
-            </div>
-          </section>
-          <section id="growth" data-label="Run Aegeus">
-            <div>
-              <h2>
-                How long do <br />
-                <em>lines last?</em>
-              </h2>
-              <p>
-                About 75% of lines survived a year. After just over two years,
-                half were gone.
-              </p>
-              <HistoryChart
-                chart="survival"
-                title="Line survival"
-                alt="The estimated share of lines remaining falls from 100% to 24% over 7.2 years."
-              />
-            </div>
-          </section>
-          <section id="rebuilt" data-label="Back to the start">
-            <div>
-              <small>Dashboard and reports</small>
-              <h2>
-                Try it on <br />
-                <em>your repo.</em>
-              </h2>
-              <p>
-                Run this command in your Git repository to open the local
-                dashboard.
-              </p>
-              <QuickStart id="outro" />
-            </div>
-          </section>
-        </div>
-      </main>
-      <footer>
-        <div id="meter">
-          <div id="track">
-            <div id="fill"></div>
-          </div>
-          <output>01 / 06</output>
-        </div>
-        <a href="#origin" id="next" aria-label="See code age">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 9l7 7 7-7" />
-          </svg>
-        </a>
-      </footer>
+    <div id={props.id}>
+      <Hydration id={props.id}>
+        <QuickStart id={props.id} />
+      </Hydration>
     </div>
+  );
+}
+
+function Landing() {
+  return (
+    <NoHydration>
+      <div id="voyage">
+        <header>
+          <a href="#ship">Aegeus</a>
+          <GitHubLink />
+        </header>
+        <main>
+          <figure>
+            <canvas
+              width="1700"
+              height="1460"
+              role="img"
+              aria-label="An exploded drawing of a ship. Sail panels, mast, crossbeam, railings, deck and hull separate in stages. Teal marks the replacements."
+            ></canvas>
+          </figure>
+          <div id="text">
+            <section id="ship" data-label="See code age">
+              <div>
+                <h1>
+                  How much <br />
+                  of your code <br />
+                  <em>survives?</em>
+                </h1>
+                <p>
+                  Run Aegeus in your Git repository to see which lines survive
+                  each rewrite and who wrote them.
+                </p>
+                <RunPanel id="intro" />
+              </div>
+            </section>
+            <div id="charts">
+              <Hydration id="charts">
+                <ChartSections />
+              </Hydration>
+            </div>
+            <section id="rebuilt" data-label="Back to the start">
+              <div>
+                <small>Dashboard and reports</small>
+                <h2>
+                  Try it on <br />
+                  <em>your repo.</em>
+                </h2>
+                <p>
+                  Run this command in your Git repository to open the local
+                  dashboard.
+                </p>
+                <RunPanel id="outro" />
+              </div>
+            </section>
+          </div>
+        </main>
+        <footer>
+          <div id="meter">
+            <div id="track">
+              <div id="fill"></div>
+            </div>
+            <output>01 / 06</output>
+          </div>
+          <a href="#origin" id="next" aria-label="See code age">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 9l7 7 7-7" />
+            </svg>
+          </a>
+        </footer>
+      </div>
+    </NoHydration>
   );
 }
