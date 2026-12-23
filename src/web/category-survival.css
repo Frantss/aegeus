@@ -1,0 +1,70 @@
+.category-survival {
+  min-width: 0;
+  color: var(--ink);
+}
+.category-survival-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.category-survival-controls label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1 1 10rem;
+  font-size: 0.85rem;
+}
+.category-survival-controls select {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  padding: 0.5rem;
+}
+.category-survival-controls select:focus-visible,
+.category-survival-chart:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.category-survival-note,
+.category-survival-details {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.category-survival-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  min-height: 3rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
+.category-survival-readout span {
+  overflow-wrap: anywhere;
+}
+.category-survival-readout i {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+}
+.category-survival-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+  font:
+    11px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+}
+.category-survival-details p {
+  margin: 0.35rem 0;
+  overflow-wrap: anywhere;
+}
