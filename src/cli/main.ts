@@ -61,6 +61,7 @@ interface Analysis {
   readonly snapshots: number;
   readonly signals?: DashboardSignals;
   readonly signalsUnavailable?: true;
+  readonly contributorAliases?: DashboardSignals["contributorAliases"];
 }
 
 function errorMessage(error: unknown): string {
@@ -89,6 +90,7 @@ async function computeAnalysis(
   command: AnalysisOptions,
   signal: AbortSignal,
   includeSignals = false,
+  includeContributorAliases = false,
 ): Promise<Analysis> {
   const repo = await raceAbort(signal, openRepository(command.path));
   try {
@@ -126,6 +128,11 @@ async function computeAnalysis(
         Promise.resolve(buildDatasets({ ...history, snapshots: counted })),
       );
       throwIfAborted(signal);
+      const contributorAliases = includeContributorAliases
+        ? (
+            await import("../insights/dashboard-aliases")
+          ).contributorAliasesFromCommits(history.commits.values(), signal)
+        : undefined;
       let signals: DashboardSignals | undefined;
       let signalsUnavailable: true | undefined;
       if (includeSignals) {
@@ -156,6 +163,7 @@ async function computeAnalysis(
         datasets,
         commits: history.commits.size,
         snapshots,
+        ...(contributorAliases === undefined ? {} : { contributorAliases }),
         ...(signals === undefined ? {} : { signals }),
         ...(signalsUnavailable ? { signalsUnavailable } : {}),
       };
@@ -329,12 +337,22 @@ async function writePngReports(
   command: ReportCommand,
   datasets: Datasets,
   signal: AbortSignal,
+  aliases?: DashboardSignals["contributorAliases"],
 ): Promise<void> {
-  const { renderChart, resolveTheme } = await import("../charts");
+  const { createContributorColorScale, getTheme, renderChart, resolveTheme } =
+    await import("../charts");
   const { renderPng } = await import("../report/png");
   const keys: readonly DatasetKey[] =
     command.chart === undefined ? DATASET_KEYS : [command.chart];
   const singleFile = /\.png$/i.test(command.output);
+  const theme = resolveTheme(command.theme);
+  const contributorColors = keys.includes("authors")
+    ? createContributorColorScale(
+        datasets.authors.labels,
+        getTheme(theme),
+        aliases,
+      )
+    : undefined;
 
   const rendered: ({ path: string; png: Uint8Array } | undefined)[] = new Array(
     keys.length,
@@ -354,7 +372,8 @@ async function writePngReports(
       const svg = renderChart(datasets, key, {
         width: PNG_WIDTH,
         height: PNG_HEIGHT,
-        theme: resolveTheme(command.theme),
+        theme,
+        ...(key === "authors" ? { contributorColors } : {}),
       });
       const png = await renderPng(svg);
       throwIfAborted(signal);
@@ -400,6 +419,8 @@ async function report(
     command,
     signal,
     command.format === "html",
+    command.format === "png" &&
+      (command.chart === undefined || command.chart === "authors"),
   );
   throwIfAborted(signal);
 
@@ -418,7 +439,12 @@ async function report(
     }
     note = `Wrote report to ${command.output}`;
   } else {
-    await writePngReports(command, analysis.datasets, signal);
+    await writePngReports(
+      command,
+      analysis.datasets,
+      signal,
+      analysis.contributorAliases,
+    );
     note =
       command.chart === undefined
         ? `Wrote ${DATASET_KEYS.length} charts to ${command.output}`

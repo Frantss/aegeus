@@ -52,6 +52,10 @@ export type DashboardRelationships = {
 export type DashboardSignals = {
   readonly version: 1;
   readonly anchor: { readonly oid: string; readonly committedAt: number };
+  readonly contributorAliases?: readonly {
+    readonly name: string;
+    readonly aliases: readonly string[];
+  }[];
   readonly activityWindowMs: number;
   readonly minimumJoint: number;
   readonly maxCommitFiles: number;

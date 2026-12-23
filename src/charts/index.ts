@@ -22,11 +22,13 @@ import {
 } from "./svg";
 import { formatDuration, seriesInsight, survivalInsight } from "./insights";
 import { getTheme, type Theme, type ThemeName } from "./themes";
+import type { ContributorColorScale } from "./contributor-colors";
 
 export { chartSeries, survivalCurve };
 export type { ChartSeries, SurvivalPoint } from "./series";
 export * from "./themes";
 export * from "./insights";
+export * from "./contributor-colors";
 
 export interface ChartOptions {
   width?: number;
@@ -34,6 +36,7 @@ export interface ChartOptions {
   normalized?: boolean;
   hidden?: string[];
   theme?: ThemeName;
+  contributorColors?: ContributorColorScale;
   /** Only the plot and its axes, for a host that shows its own title, legend and summary. */
   plotOnly?: boolean;
 }
@@ -172,10 +175,9 @@ function prepare(
   }
 
   const source = data[key];
-  const series = chartSeries(data, key, theme).filter(
-    (entry) => !hidden.has(entry.label),
-  );
-  const anyHidden = series.length < chartSeries(data, key, theme).length;
+  const allSeries = chartSeries(data, key, theme, options.contributorColors);
+  const series = allSeries.filter((entry) => !hidden.has(entry.label));
+  const anyHidden = series.length < allSeries.length;
   const footer =
     source === undefined || series.length === 0 || plotOnly
       ? null

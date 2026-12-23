@@ -1,11 +1,13 @@
 import type { Datasets } from "../analysis/datasets";
 import {
   chartSeries,
+  createContributorColorScale,
   halfLife,
   survivalCurve,
   type SeriesKey,
   type SurvivalPoint,
   type Theme,
+  type ContributorColorScale,
 } from "../charts";
 import { parseTimestampMs } from "./data";
 
@@ -274,14 +276,22 @@ export function breakdown(
   theme: Theme,
   selected: number,
   compare: number,
+  contributorColors?: ContributorColorScale,
 ): Breakdown {
   const colors = new Map(
-    chartSeries(data, key, theme).map((entry) => [entry.label, entry.color]),
+    chartSeries(data, key, theme, contributorColors).map((entry) => [
+      entry.label,
+      entry.color,
+    ]),
   );
   const source = data[key];
+  const authorColors =
+    key === "authors"
+      ? (contributorColors ?? createContributorColorScale(source.labels, theme))
+      : undefined;
   const rows = source.labels.map((label, position) => ({
     label: shortLabel(key, label),
-    color: colors.get(label) ?? theme.chart.other,
+    color: authorColors?.(label) ?? colors.get(label) ?? theme.chart.other,
     value: source.y[position]?.[selected] ?? 0,
     before: source.y[position]?.[compare] ?? 0,
     share: 0,

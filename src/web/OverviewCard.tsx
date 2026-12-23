@@ -9,6 +9,7 @@ import {
   survivalInsight,
   type SeriesKey,
   type ThemeName,
+  type ContributorColorScale,
 } from "../charts";
 import { formatCount } from "./data";
 import { TimeChart } from "./MainChart";
@@ -49,6 +50,7 @@ const CHART_MODES: readonly ChartMode[] = [
 interface OverviewProps {
   data: Datasets;
   theme: ThemeName;
+  contributorColors?: ContributorColorScale;
   stamps: readonly string[];
   times: readonly (number | null)[];
   selected: number;
@@ -149,7 +151,7 @@ export function Overview(props: OverviewProps) {
       case "lines":
         return seriesInsight(
           props.mode,
-          chartSeries(props.data, props.mode, theme),
+          chartSeries(props.data, props.mode, theme, props.contributorColors),
           props.selected,
           scope(),
         );
@@ -195,6 +197,9 @@ export function Overview(props: OverviewProps) {
       normalized={normalized}
       source={props.data}
       theme={props.theme}
+      contributorColors={
+        data === props.data ? props.contributorColors : undefined
+      }
       label={label}
       stamps={props.stamps}
       times={props.times}

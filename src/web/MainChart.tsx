@@ -9,6 +9,7 @@ import {
   type ChartOptions,
   type SeriesKey,
   type ThemeName,
+  type ContributorColorScale,
 } from "../charts";
 import { useElementWidth } from "./components";
 import { formatCount, formatDate } from "./data";
@@ -34,6 +35,7 @@ interface TimeChartProps {
   /** The report's own data, for the total-lines strip under the chart. */
   source: Datasets;
   theme: ThemeName;
+  contributorColors?: ContributorColorScale;
   label: string;
   stamps: readonly string[];
   times: readonly (number | null)[];
@@ -53,11 +55,17 @@ export function TimeChart(props: TimeChartProps) {
     width: width(),
     height: height(),
     theme: props.theme,
+    contributorColors: props.contributorColors,
     normalized: props.normalized === true,
     plotOnly: true,
   }));
   const series = createMemo(() =>
-    chartSeries(props.data, props.dataKey, getTheme(props.theme)),
+    chartSeries(
+      props.data,
+      props.dataKey,
+      getTheme(props.theme),
+      props.contributorColors,
+    ),
   );
   const area = createMemo(() =>
     chartPlotArea(props.data, props.dataKey, options()),

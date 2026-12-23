@@ -7,6 +7,7 @@ import {
   seriesInsight,
   type SeriesKey,
   type ThemeName,
+  type ContributorColorScale,
 } from "../charts";
 import { formatCount, formatSigned } from "./data";
 import { breakdown, topRows } from "./overview";
@@ -32,6 +33,7 @@ interface BreakdownCardProps {
   compare: number;
   latest: boolean;
   compareDate: string;
+  contributorColors?: ContributorColorScale;
 }
 
 /** Ranked tables behind text tabs; one tab shows at a time. */
@@ -42,7 +44,14 @@ export function BreakdownCard(props: BreakdownCardProps) {
   const tab = () => props.tabs[active()] ?? props.tabs[0]!;
   const theme = () => getTheme(props.theme);
   const table = createMemo(() =>
-    breakdown(props.data, tab().kind, theme(), props.selected, props.compare),
+    breakdown(
+      props.data,
+      tab().kind,
+      theme(),
+      props.selected,
+      props.compare,
+      props.contributorColors,
+    ),
   );
   const rows = createMemo(() =>
     expanded()
@@ -52,7 +61,7 @@ export function BreakdownCard(props: BreakdownCardProps) {
   const insight = createMemo(() =>
     seriesInsight(
       tab().kind,
-      chartSeries(props.data, tab().kind, theme()),
+      chartSeries(props.data, tab().kind, theme(), props.contributorColors),
       props.selected,
       props.latest ? "current lines" : "lines at this snapshot",
     ),
