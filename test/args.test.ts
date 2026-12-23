@@ -228,7 +228,7 @@ const serve = (
   port: 7272,
   open: true,
   watch: true,
-  theme: "paper",
+  theme: "light",
   noCache: false,
   ...overrides,
 });
@@ -248,7 +248,7 @@ const report = (
   allFiles: false,
   output: "aegeus.html",
   format: "html",
-  theme: "paper",
+  theme: "light",
   noCache: false,
   ...overrides,
 });
@@ -518,7 +518,7 @@ test("parses --theme for report and serve and rejects unknown themes", async () 
     serve({ theme: "light" }),
   );
   expect(await messageOf(["report", "--theme", "neon"])).toContain(
-    "theme: must be one of paper, light, dark",
+    "theme: must be one of light, dark",
   );
   expect(await messageOf(["analyze", "--theme", "dark"])).toContain(
     "option '--theme' is not valid for the analyze command",

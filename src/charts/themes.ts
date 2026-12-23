@@ -1,6 +1,6 @@
-export const THEME_NAMES = ["paper", "light", "dark"] as const;
+export const THEME_NAMES = ["light", "dark"] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
-export const DEFAULT_THEME: ThemeName = "paper";
+export const DEFAULT_THEME: ThemeName = "light";
 
 /** Colors for the report page. Each key becomes the CSS variable `--<kebab-case key>`. */
 export interface PageColors {
@@ -47,53 +47,6 @@ export interface Theme {
   page: PageColors;
   chart: ChartColors;
 }
-
-const PAPER: Theme = {
-  name: "paper",
-  colorScheme: "light",
-  page: {
-    paper: "#f7f2e8",
-    paperRaised: "#fdfaf3",
-    surface: "#fdfaf3",
-    ink: "#17211f",
-    inkSoft: "#3f4d49",
-    muted: "#5c6864",
-    rule: "#d9d1c1",
-    ruleStrong: "#c2b8a5",
-    chip: "#efe8da",
-    control: "#7a8580",
-    accent: "#087f73",
-    accentInk: "#06685f",
-    accentWash: "#e6efec",
-    onAccent: "#ffffff",
-    danger: "#9b3326",
-    dangerWash: "#f6e7e2",
-    warning: "#8a5a00",
-    markerFill: "rgba(253, 250, 243, 0.92)",
-    markerEdge: "rgba(23, 33, 31, 0.72)",
-  },
-  chart: {
-    surface: "#fdfaf3",
-    ink: "#17211f",
-    bodyInk: "#3f4d49",
-    mutedInk: "#6b7672",
-    grid: "#e6dfd1",
-    accent: "#087f73",
-    categorical: [
-      "#087f73",
-      "#c2620a",
-      "#2f63b0",
-      "#b03a6f",
-      "#5b8a1f",
-      "#7250b8",
-      "#a3472a",
-      "#2f7f95",
-    ],
-    other: "#8a918d",
-    cohortRamp: ["#c4e4dc", "#03443e"],
-    areaOpacity: 0.38,
-  },
-};
 
 const LIGHT: Theme = {
   name: "light",
@@ -190,7 +143,6 @@ const DARK: Theme = {
 };
 
 const THEMES: Record<ThemeName, Theme> = {
-  paper: PAPER,
   light: LIGHT,
   dark: DARK,
 };

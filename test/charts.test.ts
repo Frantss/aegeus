@@ -276,7 +276,11 @@ test("downsamples a large survival curve after computing it", () => {
 
   const data = makeDatasets({ survival });
   const svg = renderChart(data, "survival");
-  const line = svg.match(/<path d="([^"]+)" fill="none" stroke="#087f73"/);
+  const line = svg.match(
+    new RegExp(
+      `<path d="([^"]+)" fill="none" stroke="${getTheme().chart.accent}"`,
+    ),
+  );
   expect(line).not.toBeNull();
   const points = line![1]!.split("L").length;
   expect(points).toBeLessThanOrEqual(2600);

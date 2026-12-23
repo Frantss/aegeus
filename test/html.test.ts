@@ -34,7 +34,7 @@ test("embeds datasets, repository and ref for a static offline report", () => {
     data: fixture,
     repository: "example/repo",
     ref: "main",
-    theme: "paper",
+    theme: "light",
   });
   expect(Object.keys(payload as object)).toEqual([
     "data",
@@ -53,7 +53,7 @@ test("embeds null data for live mode", () => {
     data: null,
     repository: "example/repo",
     ref: "HEAD",
-    theme: "paper",
+    theme: "light",
   });
 });
 
@@ -75,7 +75,7 @@ test("escapes script-breaking characters in payloads and title", () => {
   expect(raw).toContain("\\u0026");
   expect(raw).toContain("\\u2028");
   expect(raw).toContain("\\u2029");
-  expect(JSON.parse(raw)).toEqual({ data, repository, ref, theme: "paper" });
+  expect(JSON.parse(raw)).toEqual({ data, repository, ref, theme: "light" });
 
   expect(html.match(/<\/script/gi)).toHaveLength(2);
   expect(html).not.toContain("<script>alert(1)</script>");
@@ -143,6 +143,6 @@ test("falls back to the default theme for unknown or missing names", () => {
     const boot = parseBootPayload(
       JSON.stringify({ data: null, repository: "r", ref: "HEAD", theme }),
     );
-    expect(boot.ok && boot.payload.theme).toBe("paper");
+    expect(boot.ok && boot.payload.theme).toBe("light");
   }
 });

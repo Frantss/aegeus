@@ -25,7 +25,7 @@ import {
   type ComparePeriod,
 } from "../src/web/overview";
 
-const theme = getTheme("paper");
+const theme = getTheme("light");
 
 function emptySeries(): Series {
   return { y: [], ts: [], labels: [] };
