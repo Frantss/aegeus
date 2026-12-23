@@ -1,0 +1,116 @@
+.change-chart {
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 12px 18px 15px;
+  min-width: 0;
+}
+.change-chart[data-change-theme="dark"] {
+  --change-add: #60a5fa;
+  --change-delete: #2dd4bf;
+  --change-net: #facc15;
+}
+.change-chart[data-change-theme="light"] {
+  --change-add: #2563eb;
+  --change-delete: #0d9488;
+  --change-net: #a16207;
+}
+.change-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.change-head h2 {
+  font-size: 0.9rem;
+  margin: 0;
+}
+.change-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.change-controls label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+}
+.change-controls select {
+  min-height: 44px;
+  max-width: 100%;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+}
+.change-controls select:focus-visible,
+.change-plot:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.change-note,
+.change-empty,
+.change-legend,
+.change-readout {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.change-legend {
+  margin: 6px 0;
+}
+.change-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.change-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.change-zero {
+  stroke: var(--control);
+}
+.change-axis {
+  fill: var(--ink-soft);
+  font-size: 11px;
+}
+.change-add {
+  fill: var(--change-add);
+  fill-opacity: 0.4;
+  stroke: var(--change-add);
+  stroke-width: 1;
+}
+.change-delete {
+  fill: var(--change-delete);
+  fill-opacity: 0.4;
+  stroke: var(--change-delete);
+  stroke-width: 1;
+}
+.change-net {
+  fill: none;
+  stroke: var(--change-net);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.change-active {
+  fill: var(--ink);
+  fill-opacity: 0.07;
+  pointer-events: none;
+}
+.change-readout {
+  min-height: 4.5em;
+  padding-top: 6px;
+}
+@media (max-width: 600px) {
+  .change-chart {
+    padding: 9px 12px 12px;
+  }
+  .change-controls {
+    margin-left: 0;
+    width: 100%;
+  }
+}
