@@ -1,4 +1,5 @@
 import type { Datasets } from "../analysis/datasets";
+import type { DashboardSignals } from "../insights/dashboard-types";
 import {
   DEFAULT_THEME_PREFERENCE,
   THEME_STORAGE_KEY,
@@ -24,8 +25,17 @@ function serializePayload(
   repository: string,
   ref: string,
   theme: ThemePreference,
+  signals?: DashboardSignals,
+  signalsUnavailable?: true,
 ): string {
-  const json = JSON.stringify({ data, repository, ref, theme });
+  const json = JSON.stringify({
+    data,
+    repository,
+    ref,
+    theme,
+    signals,
+    signalsUnavailable,
+  });
   return json
     .replaceAll("<", "\\u003c")
     .replaceAll(">", "\\u003e")
@@ -55,9 +65,18 @@ export function renderHtml(
   repository: string,
   ref: string,
   theme: ThemePreference = DEFAULT_THEME_PREFERENCE,
+  signals?: DashboardSignals,
+  signalsUnavailable?: true,
 ): string {
   const heading = ref === "" ? repository : `${repository} @ ${ref}`;
-  const payload = serializePayload(data, repository, ref, theme);
+  const payload = serializePayload(
+    data,
+    repository,
+    ref,
+    theme,
+    signals,
+    signalsUnavailable,
+  );
   return [
     "<!doctype html>",
     theme === "system"

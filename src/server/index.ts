@@ -14,6 +14,7 @@ import { openBrowser } from "./browser";
 import { EventBroadcaster } from "./events";
 import { isLoopbackRequest } from "./loopback";
 import type { ThemePreference } from "../charts/themes";
+import type { DashboardSignals } from "../insights/dashboard-types";
 
 export type ServeOptions = HistoryOptions & {
   readonly path: string;
@@ -159,7 +160,11 @@ export async function serve(options: ServeOptions): Promise<Server> {
       ignoreWhitespace: options.ignoreWhitespace,
     };
 
-    let datasets: Datasets | null = null;
+    let report: {
+      data: Datasets;
+      signals?: DashboardSignals;
+      signalsUnavailable?: true;
+    } | null = null;
     let lastCommit: string | undefined;
     let analysis: Promise<void> | undefined;
     let watcher: Promise<void> | undefined;
@@ -198,17 +203,31 @@ export async function serve(options: ServeOptions): Promise<Server> {
               },
             });
           case "/data.json":
-            if (datasets === null)
+            if (report === null)
               return jsonResponse(
                 { message: "Analysis is still running" },
                 503,
               );
-            return jsonResponse(datasets);
+            return jsonResponse(report.data);
+          case "/dashboard.json":
+            if (report === null)
+              return jsonResponse(
+                { message: "Analysis is still running" },
+                503,
+              );
+            return jsonResponse(report);
           case "/report.html":
-            if (datasets === null)
+            if (report === null)
               return plainResponse(503, "The report is not ready");
             return htmlResponse(
-              renderHtml(datasets, repositoryName, ref, options.theme),
+              renderHtml(
+                report.data,
+                repositoryName,
+                ref,
+                options.theme,
+                report.signals,
+                report.signalsUnavailable,
+              ),
               true,
             );
           default:
@@ -219,14 +238,19 @@ export async function serve(options: ServeOptions): Promise<Server> {
       }
     }
 
-    async function analyze(): Promise<Datasets> {
+    async function analyze(): Promise<{
+      data: Datasets;
+      signals?: DashboardSignals;
+      signalsUnavailable?: true;
+    }> {
       const tip = await resolveOptionalTip(repo, ref, controller.signal);
       throwIfAborted(controller.signal);
       lastCommit = tip;
       broadcaster.setStatus(
-        datasets === null ? `Analyzing ${ref}...` : `Refreshing ${ref}...`,
+        report === null ? `Analyzing ${ref}...` : `Refreshing ${ref}...`,
       );
-      if (tip === undefined) return buildDatasets(emptyHistory());
+      if (tip === undefined)
+        return { data: await buildDatasets(emptyHistory()) };
 
       const history = await collectHistory(repo, store, {
         ...historyOptions,
@@ -250,7 +274,37 @@ export async function serve(options: ServeOptions): Promise<Server> {
         }
       })();
 
-      return buildDatasets({ ...history, snapshots: tracked });
+      const data = await buildDatasets({ ...history, snapshots: tracked });
+      throwIfAborted(controller.signal);
+      let signals: DashboardSignals | undefined;
+      let signalsUnavailable: true | undefined;
+      try {
+        const { collectDashboardSignals } =
+          await import("../insights/dashboard");
+        const collected = await collectDashboardSignals({
+          repository: repo,
+          ref: tip,
+          selection: {
+            include: options.include,
+            exclude: options.exclude,
+            allFiles: options.allFiles,
+          },
+          ignoreWhitespace: options.ignoreWhitespace,
+          workers: options.workers,
+          store,
+          signal: controller.signal,
+        });
+        if (collected.anchor.oid === tip) signals = collected;
+        else signalsUnavailable = true;
+      } catch {
+        throwIfAborted(controller.signal);
+        signalsUnavailable = true;
+      }
+      return {
+        data,
+        ...(signals === undefined ? {} : { signals }),
+        ...(signalsUnavailable ? { signalsUnavailable } : {}),
+      };
     }
 
     function startAnalysis(): Promise<void> {
@@ -259,7 +313,7 @@ export async function serve(options: ServeOptions): Promise<Server> {
         try {
           const result = await analyze();
           if (stopped || controller.signal.aborted) return;
-          datasets = result;
+          report = result;
           broadcaster.setReady();
         } catch (error) {
           if (stopped || controller.signal.aborted) return;

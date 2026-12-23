@@ -12,6 +12,8 @@ import { openRepository } from "../git";
 import { DEFAULT_INTELLIGENCE_CONFIG } from "../insights/contracts";
 import { runInsight } from "../insights/run";
 import type { ChangeScope } from "../insights/scope";
+import type { DashboardSignals } from "../insights/dashboard-types";
+import type { Store } from "../storage";
 import {
   DATASET_KEYS,
   prepare,
@@ -57,6 +59,8 @@ interface Analysis {
   readonly datasets: Datasets;
   readonly commits: number;
   readonly snapshots: number;
+  readonly signals?: DashboardSignals;
+  readonly signalsUnavailable?: true;
 }
 
 function errorMessage(error: unknown): string {
@@ -84,6 +88,7 @@ function summary(analysis: Analysis, notes: readonly string[]): string {
 async function computeAnalysis(
   command: AnalysisOptions,
   signal: AbortSignal,
+  includeSignals = false,
 ): Promise<Analysis> {
   const repo = await raceAbort(signal, openRepository(command.path));
   try {
@@ -95,7 +100,7 @@ async function computeAnalysis(
     }
 
     const historyOptions: HistoryOptions = {
-      ref: command.ref,
+      ref: includeSignals ? tip : command.ref,
       interval: command.interval,
       include: command.include,
       exclude: command.exclude,
@@ -107,6 +112,7 @@ async function computeAnalysis(
 
     const runWithHistory = async (
       history: Awaited<ReturnType<typeof analyzeHistory>>,
+      store?: Store,
     ): Promise<Analysis> => {
       let snapshots = 0;
       const counted = (async function* () {
@@ -120,7 +126,39 @@ async function computeAnalysis(
         Promise.resolve(buildDatasets({ ...history, snapshots: counted })),
       );
       throwIfAborted(signal);
-      return { datasets, commits: history.commits.size, snapshots };
+      let signals: DashboardSignals | undefined;
+      let signalsUnavailable: true | undefined;
+      if (includeSignals) {
+        try {
+          const { collectDashboardSignals } =
+            await import("../insights/dashboard");
+          const collected = await collectDashboardSignals({
+            repository: repo,
+            ref: tip,
+            selection: {
+              include: command.include,
+              exclude: command.exclude,
+              allFiles: command.allFiles,
+            },
+            ignoreWhitespace: command.ignoreWhitespace,
+            workers: command.workers,
+            signal,
+            ...(store === undefined ? {} : { store }),
+          });
+          if (collected.anchor.oid === tip) signals = collected;
+          else signalsUnavailable = true;
+        } catch {
+          throwIfAborted(signal);
+          signalsUnavailable = true;
+        }
+      }
+      return {
+        datasets,
+        commits: history.commits.size,
+        snapshots,
+        ...(signals === undefined ? {} : { signals }),
+        ...(signalsUnavailable ? { signalsUnavailable } : {}),
+      };
     };
 
     if (command.noCache) {
@@ -138,7 +176,7 @@ async function computeAnalysis(
     throwIfAborted(signal);
     const history = await collectHistory(repo, store, historyOptions);
     throwIfAborted(signal);
-    return await runWithHistory(history);
+    return await runWithHistory(history, store);
   } finally {
     await repo[Symbol.asyncDispose]();
   }
@@ -269,9 +307,18 @@ async function writeOutputFile(
 async function writeHtmlReport(
   command: ReportCommand,
   datasets: Datasets,
+  signals?: DashboardSignals,
+  signalsUnavailable?: true,
 ): Promise<void> {
   const { renderHtml } = await import("../report/html");
-  const html = renderHtml(datasets, command.path, command.ref, command.theme);
+  const html = renderHtml(
+    datasets,
+    command.path,
+    command.ref,
+    command.theme,
+    signals,
+    signalsUnavailable,
+  );
   await writeOutputFile(command.output, html);
 }
 
@@ -349,12 +396,26 @@ async function report(
   command: ReportCommand,
   signal: AbortSignal,
 ): Promise<number> {
-  const analysis = await computeAnalysis(command, signal);
+  const analysis = await computeAnalysis(
+    command,
+    signal,
+    command.format === "html",
+  );
   throwIfAborted(signal);
 
   let note: string;
   if (command.format === "html") {
-    await writeHtmlReport(command, analysis.datasets);
+    await writeHtmlReport(
+      command,
+      analysis.datasets,
+      analysis.signals,
+      analysis.signalsUnavailable,
+    );
+    if (analysis.signalsUnavailable && !command.quiet) {
+      process.stderr.write(
+        "Warning: Repository signals could not be collected. Historical charts are still available.\n",
+      );
+    }
     note = `Wrote report to ${command.output}`;
   } else {
     await writePngReports(command, analysis.datasets, signal);

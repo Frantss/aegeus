@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { serve, type ServeOptions } from "../src/server";
+import { parseDashboardPayload } from "../src/web/data";
+import type { DashboardSignals } from "../src/insights/dashboard-types";
 
 interface Fixture {
   path: string;
@@ -70,6 +72,7 @@ type BootPayload = {
   data: DatasetPayload | null;
   repository: string;
   ref: string;
+  signals?: { anchor: { oid: string } };
 };
 
 function startServer(
@@ -221,7 +224,7 @@ const datasetKeys = [
 ];
 
 test("serves live HTML, datasets and the offline report on loopback only", async () => {
-  await withRepository(async ({ path, commit }) => {
+  await withRepository(async ({ path, commit, git }) => {
     await writeFile(join(path, "a.py"), "a\n");
     commit("first", "2024-01-01T00:00:00Z");
     await writeFile(join(path, "b.py"), "b\n");
@@ -256,6 +259,17 @@ test("serves live HTML, datasets and the offline report on loopback only", async
       const data = (await dataResponse.json()) as DatasetPayload;
       expect(Object.keys(data).sort()).toEqual(datasetKeys);
       expect(data.authors.ts).toHaveLength(2);
+      const combined = (await (
+        await fetch(new URL("/dashboard.json", server.url))
+      ).json()) as {
+        data: DatasetPayload;
+        signals?: DashboardSignals;
+      };
+      expect(combined.data).toEqual(data);
+      expect(combined.signals?.anchor.oid).toBe(git("rev-parse", "HEAD"));
+      expect(parseDashboardPayload(combined)?.signals).toEqual(
+        combined.signals,
+      );
 
       const report = await fetch(new URL("/report.html", server.url));
       expect(report.status).toBe(200);
@@ -268,6 +282,7 @@ test("serves live HTML, datasets and the offline report on loopback only", async
       expect(offline.repository).toBe(basename(path));
       expect(offline.ref).toBe("HEAD");
       expect(offline.data).toEqual(data);
+      expect(offline.signals).toEqual(combined.signals);
 
       expect((await fetch(new URL("/missing", server.url))).status).toBe(404);
       expect((await fetch(server.url, { method: "POST" })).status).toBe(405);
@@ -366,6 +381,15 @@ test("refreshes on new commits and HEAD switches while serving previous data", a
         server.url,
         (value) => value.authors.ts.length === 2,
       );
+      const initialCombined = (await (
+        await fetch(new URL("/dashboard.json", server.url))
+      ).json()) as {
+        data: DatasetPayload;
+        signals?: { anchor: { oid: string } };
+      };
+      expect(initialCombined.signals?.anchor.oid).toBe(
+        git("rev-parse", "HEAD"),
+      );
 
       const polled: number[] = [];
       let polling = true;
@@ -387,16 +411,35 @@ test("refreshes on new commits and HEAD switches while serving previous data", a
       const during = await fetch(new URL("/data.json", server.url));
       expect(during.status).toBe(200);
       expect(await during.json()).toEqual(initial);
+      expect(
+        await (await fetch(new URL("/dashboard.json", server.url))).json(),
+      ).toEqual(initialCombined);
       const reportDuring = await fetch(new URL("/report.html", server.url));
       expect(reportDuring.status).toBe(200);
       expect(bootPayload(await reportDuring.text()).data).toEqual(initial);
       await events.waitFor("ready");
       await waitForData(server.url, (value) => value.authors.ts.length === 3);
+      const refreshed = (await (
+        await fetch(new URL("/dashboard.json", server.url))
+      ).json()) as {
+        data: DatasetPayload;
+        signals?: { anchor: { oid: string } };
+      };
+      expect(refreshed.data.authors.ts).toHaveLength(3);
+      expect(refreshed.signals?.anchor.oid).toBe(git("rev-parse", "HEAD"));
       expect(polled.every((length) => length >= 2)).toBe(true);
 
       git("checkout", "older");
       await events.waitFor("ready");
       await waitForData(server.url, (value) => value.authors.ts.length === 1);
+      const switched = (await (
+        await fetch(new URL("/dashboard.json", server.url))
+      ).json()) as {
+        data: DatasetPayload;
+        signals?: { anchor: { oid: string } };
+      };
+      expect(switched.data.authors.ts).toHaveLength(1);
+      expect(switched.signals?.anchor.oid).toBe(git("rev-parse", "HEAD"));
 
       polling = false;
       await poller;
