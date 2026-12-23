@@ -168,27 +168,46 @@ section a {
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: clamp(48px, 7svh, 64px);
-  gap: clamp(7px, 1vw, 16px);
-  padding: 0 clamp(10px, 1.25vw, 20px);
+  min-height: clamp(54px, 7svh, 64px);
+  gap: 8px;
+  padding: 0 4px 0 12px;
   background: #062438;
   border: 1px solid #648b98;
-  border-radius: 6px;
+  border-radius: 0 5px 5px 5px;
+  color: var(--teal);
   font:
     16px Menlo,
     monospace;
 }
-.command:hover,
-.command:focus-visible {
+.command:focus-within {
   border-color: var(--teal);
 }
-.command code {
+.command code,
+.command a {
   color: var(--paper);
-  font-size: clamp(13px, 1.22vw, 18px);
+  font:
+    clamp(12px, 1vw, 14px)/1.35 Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  margin: 0;
   user-select: all;
 }
-.command svg {
+.command a[hidden] {
+  display: none;
+}
+.command span:not([hidden]) + code {
+  font-size: clamp(13px, 1.22vw, 18px);
+}
+.command button {
   margin-left: auto;
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+}
+.command button:hover {
+  color: var(--paper);
+}
+.command svg {
   width: 20px;
   height: 20px;
   fill: none;
@@ -197,26 +216,28 @@ section a {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.agent-action {
+.run-tabs {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   font:
-    12px/1.3 Menlo,
-    Consolas,
-    monospace;
-  letter-spacing: 0.06em;
+    500 clamp(13px, 1vw, 15px)/1.3 "Helvetica Neue",
+    Arial,
+    sans-serif;
 }
-.agent-action :is(button, a) {
-  text-transform: uppercase;
-  letter-spacing: inherit;
-}
-.agent-action a {
-  margin: 0;
+.run-tabs button {
+  padding: 0 clamp(9px, 1.1vw, 16px);
   color: var(--muted);
-  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: 5px 5px 0 0;
+  margin-bottom: -1px;
 }
-.agent-action :is(button, a):hover {
+.run-tabs button[aria-selected="true"] {
+  background: #062438;
+  border-color: #648b98;
+  border-bottom-color: #062438;
+  color: var(--teal);
+  position: relative;
+}
+.run-tabs button:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -428,8 +449,8 @@ footer:before {
   }
 }
 @media (scripting: none) {
-  .agent-action,
-  .command svg {
+  .run-tabs,
+  .command button {
     display: none;
   }
 }
