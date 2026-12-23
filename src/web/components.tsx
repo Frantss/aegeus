@@ -1,7 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import type { JSX } from "@solidjs/web";
 import { For, Show, createSignal, onSettled } from "solid-js";
-import { formatSigned } from "./data";
 
 /** The element's width, kept current with a ResizeObserver. */
 export function useElementWidth(
@@ -58,87 +57,6 @@ export function Card(props: CardProps) {
         <footer class="card-foot">{props.footer}</footer>
       </Show>
     </section>
-  );
-}
-
-interface KpiCardProps {
-  label: string;
-  value: string;
-  change?: number | null;
-  note: string;
-  children?: JSX.Element;
-}
-
-export function KpiCard(props: KpiCardProps) {
-  return (
-    <article class="kpi">
-      <h2 class="kpi-label">{props.label}</h2>
-      <p class="kpi-line">
-        <span class="kpi-value">{props.value}</span>
-        <Show when={props.change !== undefined && props.change !== null}>
-          <Delta value={props.change ?? 0} />
-        </Show>
-      </p>
-      <p class="kpi-note">{props.note}</p>
-      <div class="kpi-visual" aria-hidden="true">
-        {props.children}
-      </div>
-    </article>
-  );
-}
-
-export function Delta(props: { value: number }) {
-  const direction = () =>
-    Math.abs(props.value) < 0.5 ? "flat" : props.value > 0 ? "up" : "down";
-  return (
-    <span class="delta" data-direction={direction()}>
-      <svg class="delta-arrow" width="12" height="12" viewBox="0 0 12 12">
-        <path d="M3.5 8.5 8.5 3.5M4.5 3.5h4v4" />
-      </svg>
-      {formatSigned(props.value)}
-    </span>
-  );
-}
-
-const SPARK_WIDTH = 120;
-const SPARK_HEIGHT = 32;
-
-export function Sparkline(props: {
-  values: readonly number[];
-  area?: boolean;
-}) {
-  const path = () => {
-    const values = props.values;
-    if (values.length === 0) return "";
-    const maximum = Math.max(...values);
-    const minimum = Math.min(...values);
-    const span = maximum - minimum || 1;
-    return values
-      .map((value, index) => {
-        const x =
-          values.length === 1
-            ? SPARK_WIDTH / 2
-            : (index * SPARK_WIDTH) / (values.length - 1);
-        const y =
-          SPARK_HEIGHT - 2 - ((value - minimum) / span) * (SPARK_HEIGHT - 4);
-        return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
-      })
-      .join(" ");
-  };
-  return (
-    <svg
-      class="spark"
-      viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`}
-      preserveAspectRatio="none"
-    >
-      <Show when={props.area !== false && path() !== ""}>
-        <path
-          class="spark-area"
-          d={`${path()} L${SPARK_WIDTH} ${SPARK_HEIGHT} L0 ${SPARK_HEIGHT} Z`}
-        />
-      </Show>
-      <path class="spark-line" d={path()} />
-    </svg>
   );
 }
 

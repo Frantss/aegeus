@@ -163,29 +163,10 @@ export function sampleSeries(
   );
 }
 
-export interface CohortShare {
-  label: string;
-  color: string;
-  value: number;
-}
-
 export interface RecentShare {
   year: number;
   /** Percent of lines at the snapshot that were added in `year`. */
   percent: number;
-}
-
-/** Cohort sizes at one snapshot, oldest first. */
-export function cohortMix(
-  data: Datasets,
-  index: number,
-  theme: Theme,
-): CohortShare[] {
-  return chartSeries(data, "cohorts", theme).map((entry) => ({
-    label: shortLabel("cohorts", entry.label),
-    color: entry.color,
-    value: entry.values[index] ?? 0,
-  }));
 }
 
 /** The share of lines written in the calendar year of the snapshot. */

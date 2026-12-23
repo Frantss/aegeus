@@ -5,15 +5,14 @@ import {
   chartPlotArea,
   formatDuration,
   renderChart,
-  survivalInsight,
   survivalYearsAxis,
   type ChartOptions,
   type ThemeName,
 } from "../charts";
-import { Card, useElementWidth } from "./components";
+import { useElementWidth } from "./components";
 import { halfLife, sortedCurve, survivalAt } from "./overview";
 
-export function SurvivalCard(props: { data: Datasets; theme: ThemeName }) {
+export function SurvivalPanel(props: { data: Datasets; theme: ThemeName }) {
   const [width, measure] = useElementWidth(760);
   const height = () => 220;
   const curve = createMemo(() => sortedCurve(props.data));
@@ -56,66 +55,47 @@ export function SurvivalCard(props: { data: Datasets; theme: ThemeName }) {
   });
 
   return (
-    <Card
-      id="survival"
-      title="Code survival"
-      subtitle="Share of lines still present after each year"
-      footer={
-        <Show when={curve().length > 0}>
-          <strong>{survivalInsight(curve())}</strong>
-        </Show>
-      }
+    <Show
+      when={curve().length > 0}
+      fallback={<p class="card-empty">This report has no survival data.</p>}
     >
-      <Show
-        when={curve().length > 0}
-        fallback={<p class="card-empty">This report has no survival data.</p>}
-      >
-        <div class="survival-body">
-          <div
-            class="survival-plot"
-            ref={measure}
-            style={{ height: `${height()}px` }}
-          >
-            <div class="chart-svg" innerHTML={markup()} />
-            <Show when={halfPoint()}>
-              {(point) => (
-                <>
-                  <span
-                    class="half-dot"
-                    style={{ left: point().left, top: point().top }}
-                    aria-hidden="true"
-                  />
-                  <span
-                    class="half-label"
-                    style={{ left: point().left, top: point().top }}
-                    aria-hidden="true"
-                  >
-                    {point().label}
-                  </span>
-                </>
-              )}
-            </Show>
-          </div>
-          <dl class="survival-stats">
-            <div class="survival-stat survival-stat-lead">
-              <dt>Half-life</dt>
-              <dd>
-                {half() === null
-                  ? `Over ${formatDuration(curve()[curve().length - 1]?.years ?? 0)}`
-                  : formatDuration(half()!)}
-              </dd>
-            </div>
-            <For each={stats()}>
-              {(stat) => (
-                <div class="survival-stat">
-                  <dt>{stat.label}</dt>
-                  <dd>{stat.value}</dd>
-                </div>
-              )}
-            </For>
-          </dl>
+      <div class="survival-body">
+        <div
+          class="survival-plot"
+          ref={measure}
+          style={{ height: `${height()}px` }}
+        >
+          <div class="chart-svg" innerHTML={markup()} />
+          <Show when={halfPoint()}>
+            {(point) => (
+              <>
+                <span
+                  class="half-dot"
+                  style={{ left: point().left, top: point().top }}
+                  aria-hidden="true"
+                />
+                <span
+                  class="half-label"
+                  style={{ left: point().left, top: point().top }}
+                  aria-hidden="true"
+                >
+                  {point().label}
+                </span>
+              </>
+            )}
+          </Show>
         </div>
-      </Show>
-    </Card>
+        <dl class="survival-stats">
+          <For each={stats()}>
+            {(stat) => (
+              <div class="survival-stat">
+                <dt>{stat.label}</dt>
+                <dd>{stat.value}</dd>
+              </div>
+            )}
+          </For>
+        </dl>
+      </div>
+    </Show>
   );
 }

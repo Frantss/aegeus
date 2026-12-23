@@ -1,35 +1,22 @@
 /** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
-import {
-  formatDuration,
-  getTheme,
-  type SeriesKey,
-  type ThemeName,
-} from "../charts";
+import type { SeriesKey, ThemeName } from "../charts";
 import { formatMonthYear } from "../charts/svg";
 import { BreakdownCard } from "./Breakdown";
-import { KpiCard, MenuButton, Sparkline } from "./components";
+import { MenuButton } from "./components";
 import { formatCount, formatDate, timelineOf } from "./data";
 import { exportChartPng } from "./exportPng";
-import { MainChart } from "./MainChart";
+import { Overview } from "./OverviewCard";
 import {
-  activeAuthorsAt,
-  cohortMix,
   COMPARE_PERIODS,
   compareIndexFor,
   DEFAULT_COMPARE_PERIOD,
-  halfLife,
   periodInHistory,
-  recentShare,
   repositoryName,
-  sampleSeries,
   snapshotTimes,
-  sortedCurve,
-  totalLinesAt,
   type ComparePeriod,
 } from "./overview";
-import { SurvivalCard } from "./Survival";
 
 interface DashboardProps {
   data: Datasets;
@@ -85,33 +72,6 @@ export function Dashboard(props: DashboardProps) {
     if (!periodInHistory(times(), selected(), chosen))
       return "Compared with the first snapshot";
     return `Compared with ${chosen.label}`;
-  };
-
-  const lines = createMemo(() => totalLinesAt(props.data, selected()));
-  const linesBefore = createMemo(() => totalLinesAt(props.data, compare()));
-  const authors = createMemo(() => activeAuthorsAt(props.data, selected()));
-  const authorsBefore = createMemo(() =>
-    activeAuthorsAt(props.data, compare()),
-  );
-  const recent = createMemo(() =>
-    recentShare(props.data, selected(), times()[selected()] ?? null),
-  );
-  const mix = createMemo(() =>
-    cohortMix(props.data, selected(), getTheme(props.theme)).filter(
-      (cohort) => cohort.value > 0,
-    ),
-  );
-  const curve = createMemo(() => sortedCurve(props.data));
-  const half = createMemo(() => halfLife(curve()));
-  const compared = () => compare() !== selected();
-
-  const linesNote = () => {
-    if (!compared()) return `At ${formatDate(stamps()[selected()])}`;
-    const before = linesBefore();
-    if (before <= 0) return `Since ${compareDate()}`;
-    const percent = Math.round(((lines() - before) / before) * 100);
-    if (percent === 0) return `About the same as ${compareDate()}`;
-    return `${percent > 0 ? "Up" : "Down"} ${Math.abs(percent)}% since ${compareDate()}`;
   };
 
   const range = () => {
@@ -213,102 +173,15 @@ export function Dashboard(props: DashboardProps) {
           </p>
         }
       >
-        <section class="kpis" aria-label="Summary">
-          <KpiCard
-            label="Lines of code"
-            value={formatCount(lines())}
-            change={compared() ? lines() - linesBefore() : null}
-            note={linesNote()}
-          >
-            <Sparkline
-              values={sampleSeries(stamps().length, (index) =>
-                totalLinesAt(props.data, index),
-              )}
-            />
-          </KpiCard>
-          <KpiCard
-            label="Active authors"
-            value={formatCount(authors())}
-            change={compared() ? authors() - authorsBefore() : null}
-            note={`Of ${formatCount(props.data.authors.labels.length)} who ever contributed`}
-          >
-            <Sparkline
-              area={false}
-              values={sampleSeries(stamps().length, (index) =>
-                activeAuthorsAt(props.data, index),
-              )}
-            />
-          </KpiCard>
-          <KpiCard
-            label={
-              recent() === null
-                ? "Written recently"
-                : `Written in ${recent()!.year}`
-            }
-            value={
-              recent() === null
-                ? "No data"
-                : `${Math.round(recent()!.percent)}%`
-            }
-            note={
-              recent() === null
-                ? "No dated lines at this snapshot"
-                : `Of ${selected() === last() ? "current lines" : "lines at this snapshot"} were added in ${recent()!.year}`
-            }
-          >
-            <Show when={mix().length > 0}>
-              <div class="mix-bar">
-                <For each={mix()}>
-                  {(cohort) => (
-                    <span
-                      style={{
-                        flex: `${cohort.value}`,
-                        background: cohort.color,
-                      }}
-                    />
-                  )}
-                </For>
-              </div>
-              <p class="mix-ends">
-                <span>{mix()[0]!.label}</span>
-                <Show when={mix().length > 1}>
-                  <span>{mix()[mix().length - 1]!.label}</span>
-                </Show>
-              </p>
-            </Show>
-          </KpiCard>
-          <KpiCard
-            label="Code half-life"
-            value={
-              half() !== null
-                ? formatDuration(half()!)
-                : curve().length > 0
-                  ? `Over ${formatDuration(curve()[curve().length - 1]!.years)}`
-                  : "No data"
-            }
-            note={
-              curve().length > 0
-                ? "Time until half of new lines are gone"
-                : "No survival data in this report"
-            }
-          >
-            <Sparkline
-              values={sampleSeries(
-                curve().length,
-                (index) => curve()[index]!.percent,
-              )}
-            />
-          </KpiCard>
-        </section>
-
-        <MainChart
+        <Overview
           data={props.data}
           theme={props.theme}
           stamps={stamps()}
           times={times()}
-          mode={mode()}
           selected={selected()}
           compare={compare()}
+          compareDate={compareDate()}
+          mode={mode()}
           onMode={setMode}
           onSelect={select}
           onCompare={chooseCompare}
@@ -342,8 +215,6 @@ export function Dashboard(props: DashboardProps) {
             )}
           </For>
         </div>
-
-        <SurvivalCard data={props.data} theme={props.theme} />
       </Show>
 
       <footer class="report-footer">

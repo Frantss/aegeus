@@ -6,12 +6,11 @@ import {
   chartSeries,
   getTheme,
   renderChart,
-  seriesInsight,
   type ChartOptions,
   type SeriesKey,
   type ThemeName,
 } from "../charts";
-import { Card, useElementWidth } from "./components";
+import { useElementWidth } from "./components";
 import { formatCount, formatDate } from "./data";
 import {
   indexAtFraction,
@@ -21,41 +20,26 @@ import {
   totalLinesAt,
 } from "./overview";
 
-export interface ChartMode {
-  key: SeriesKey;
-  label: string;
-  subtitle: string;
-}
-
-export const CHART_MODES: readonly ChartMode[] = [
-  {
-    key: "cohorts",
-    label: "By age",
-    subtitle: "By the year each line was added",
-  },
-  {
-    key: "authors",
-    label: "By author",
-    subtitle: "By the author who last changed each line",
-  },
-  { key: "dirs", label: "By directory", subtitle: "By top-level directory" },
-  { key: "exts", label: "By extension", subtitle: "By file extension" },
-];
-
-interface MainChartProps {
+interface TimeChartProps {
+  /** What the chart draws. */
   data: Datasets;
+  dataKey: SeriesKey;
+  /** Stack shares instead of counts. */
+  normalized?: boolean;
+  /** The report's own data, for the total-lines strip under the chart. */
+  source: Datasets;
   theme: ThemeName;
+  label: string;
   stamps: readonly string[];
   times: readonly (number | null)[];
-  mode: SeriesKey;
   selected: number;
   compare: number;
-  onMode: (key: SeriesKey) => void;
   onSelect: (index: number) => void;
   onCompare: (index: number) => void;
 }
 
-export function MainChart(props: MainChartProps) {
+/** A chart over snapshot time with a hover readout, snapshot markers and a time strip. */
+export function TimeChart(props: TimeChartProps) {
   const [width, measure] = useElementWidth(880);
   const [hover, setHover] = createSignal<number | null>(null);
   const last = () => props.stamps.length - 1;
@@ -64,19 +48,18 @@ export function MainChart(props: MainChartProps) {
     width: width(),
     height: height(),
     theme: props.theme,
+    normalized: props.normalized === true,
     plotOnly: true,
   }));
   const series = createMemo(() =>
-    chartSeries(props.data, props.mode, getTheme(props.theme)),
+    chartSeries(props.data, props.dataKey, getTheme(props.theme)),
   );
   const area = createMemo(() =>
-    chartPlotArea(props.data, props.mode, options()),
+    chartPlotArea(props.data, props.dataKey, options()),
   );
   const markup = createMemo(() =>
-    renderChart(props.data, props.mode, options()),
+    renderChart(props.data, props.dataKey, options()),
   );
-  const mode = () =>
-    CHART_MODES.find((entry) => entry.key === props.mode) ?? CHART_MODES[0]!;
 
   const xPercent = (index: number) => {
     const plot = area();
@@ -93,31 +76,30 @@ export function MainChart(props: MainChartProps) {
   const readout = createMemo(() => {
     const index = hover();
     if (index === null) return null;
-    const rows = series()
-      .map((entry) => ({
-        label: shortLabel(props.mode, entry.label),
-        color: entry.color,
-        value: entry.values[index] ?? 0,
-      }))
-      .filter((row) => row.value > 0);
-    if (props.mode === "cohorts") rows.reverse();
+    const entries = series().map((entry) => ({
+      label: shortLabel(props.dataKey, entry.label),
+      color: entry.color,
+      value: entry.values[index] ?? 0,
+    }));
+    const total = entries.reduce((sum, row) => sum + row.value, 0);
+    const rows = entries
+      .filter((row) => row.value > 0)
+      .map((row) => ({
+        ...row,
+        text:
+          props.normalized === true && total > 0
+            ? `${Math.round((row.value / total) * 100)}%`
+            : formatCount(row.value),
+      }));
+    if (props.dataKey === "cohorts") rows.reverse();
     else rows.sort((left, right) => right.value - left.value);
     return {
       date: formatDate(props.stamps[index]),
       rows,
-      total: totalLinesAt(props.data, index),
+      total: entries.length > 1 && props.normalized !== true ? total : null,
       left: xPercent(index),
     };
   });
-
-  const insight = createMemo(() =>
-    seriesInsight(
-      props.mode,
-      series(),
-      props.selected,
-      props.selected === last() ? "current lines" : "lines at this snapshot",
-    ),
-  );
 
   function indexAt(clientX: number, element: HTMLElement): number {
     const rect = element.getBoundingClientRect();
@@ -147,40 +129,14 @@ export function MainChart(props: MainChartProps) {
   }
 
   return (
-    <Card
-      id="growth"
-      title="Lines of code over time"
-      subtitle={mode().subtitle}
-      actions={
-        <div class="seg" role="group" aria-label="Group lines">
-          <For each={CHART_MODES}>
-            {(entry) => (
-              <button
-                type="button"
-                class="seg-button"
-                aria-pressed={entry.key === props.mode ? "true" : "false"}
-                onClick={() => {
-                  setHover(null);
-                  props.onMode(entry.key);
-                }}
-              >
-                {entry.label}
-              </button>
-            )}
-          </For>
-        </div>
-      }
-      footer={
-        <Show when={insight()}>{(text) => <strong>{text()}</strong>}</Show>
-      }
-    >
+    <>
       <div
         class="chart-host"
         ref={measure}
         style={{ height: `${height()}px` }}
         tabindex="0"
-        aria-label="Lines of code over time. Left and right arrow keys move the selected snapshot."
-        aria-describedby="growth-selection"
+        aria-label={`${props.label}. Left and right arrow keys move the selected snapshot.`}
+        aria-describedby="chart-selection"
         onPointerMove={(event) =>
           setHover(indexAt(event.clientX, event.currentTarget))
         }
@@ -224,40 +180,44 @@ export function MainChart(props: MainChartProps) {
                     <p class="readout-row">
                       <span class="swatch" style={{ background: row.color }} />
                       <span class="readout-label">{row.label}</span>
-                      <span class="readout-value">
-                        {formatCount(row.value)}
-                      </span>
+                      <span class="readout-value">{row.text}</span>
                     </p>
                   )}
                 </For>
-                <p class="readout-row readout-total">
-                  <span class="readout-label">Total</span>
-                  <span class="readout-value">{formatCount(box().total)}</span>
-                </p>
+                <Show when={box().total}>
+                  {(total) => (
+                    <p class="readout-row readout-total">
+                      <span class="readout-label">Total</span>
+                      <span class="readout-value">{formatCount(total())}</span>
+                    </p>
+                  )}
+                </Show>
               </div>
             </>
           )}
         </Show>
       </div>
-      <ul class="legend-row" aria-label="Series">
-        <For each={series()}>
-          {(entry) => (
-            <li class="legend-chip">
-              <span class="swatch" style={{ background: entry.color }} />
-              {shortLabel(props.mode, entry.label)}
-            </li>
-          )}
-        </For>
-      </ul>
+      <Show when={series().length > 1}>
+        <ul class="legend-row" aria-label="Series">
+          <For each={series()}>
+            {(entry) => (
+              <li class="legend-chip">
+                <span class="swatch" style={{ background: entry.color }} />
+                {shortLabel(props.dataKey, entry.label)}
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
       <TimeStrip
-        data={props.data}
+        data={props.source}
         stamps={props.stamps}
         selected={props.selected}
         compare={props.compare}
         onSelect={props.onSelect}
         onCompare={props.onCompare}
       />
-    </Card>
+    </>
   );
 }
 
@@ -292,7 +252,7 @@ function TimeStrip(props: TimeStripProps) {
 
   return (
     <div class="strip">
-      <p class="sr-only" id="growth-selection" aria-live="polite">
+      <p class="sr-only" id="chart-selection" aria-live="polite">
         Selected {formatDate(props.stamps[props.selected])}, compared with{" "}
         {formatDate(props.stamps[props.compare])}.
       </p>

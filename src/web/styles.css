@@ -445,127 +445,127 @@ main:focus {
   font-size: 0.9rem;
 }
 
-.kpis {
+.dash > .card,
+.breakdowns {
+  margin-top: 1rem;
+}
+
+.overview {
+  margin-top: 0.5rem;
+}
+
+.stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 0.25rem;
+  padding: 0.5rem;
 }
 
-.kpi {
+.stat {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  align-items: flex-start;
+  gap: 0.3rem;
   min-width: 0;
-  padding: 1rem 1.5rem;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  background: var(--surface);
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.kpi-label {
-  margin: 0;
+.stat:hover {
+  background: var(--chip);
+}
+
+.stat[aria-selected="true"] {
+  background: var(--chip);
+}
+
+.stat:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.stat-label {
   color: var(--muted);
-  font-size: 0.875rem;
-  font-weight: 450;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
-.kpi-line {
+.stat[aria-selected="true"] .stat-label {
+  color: var(--ink);
+}
+
+.stat-line {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 0.5rem;
-  margin: 0;
 }
 
-.kpi-value {
-  font-size: 1.85rem;
+.stat-value {
+  font-size: 1.5rem;
   font-weight: 650;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.kpi-note {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 0.85rem;
-  line-height: 1.4;
-}
-
-.kpi-visual {
-  margin-top: auto;
-  padding-top: 0.35rem;
-}
-
-.delta {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 22px;
-  padding: 0 7px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  color: var(--ink-soft);
-  font-size: 0.75rem;
-  font-weight: 550;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.delta-arrow {
+.change {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.change-arrow {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.delta[data-direction="down"] .delta-arrow {
+.change[data-direction="up"] .change-arrow {
+  color: var(--accent);
+}
+
+.change[data-direction="down"] .change-arrow {
+  color: var(--danger);
   transform: rotate(90deg);
 }
 
-.delta[data-direction="flat"] .delta-arrow {
+.change[data-direction="flat"] .change-arrow {
   display: none;
 }
 
-.spark {
-  display: block;
-  width: 100%;
-  height: 32px;
-  overflow: visible;
+.overview-panel {
+  padding: 0.5rem 1.5rem 1rem;
 }
 
-.spark-area {
-  fill: var(--accent-wash);
-}
-
-.spark-line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.mix-bar {
+.panel-head {
   display: flex;
-  gap: 2px;
-  height: 10px;
-  overflow: hidden;
-  border-radius: 999px;
-}
-
-.mix-ends {
-  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  margin: 0.35rem 0 0;
-  color: var(--muted);
-  font-size: 0.75rem;
+  gap: 0.5rem 1rem;
+  min-height: 34px;
+  margin-bottom: 0.25rem;
 }
 
-.dash > .card,
-.breakdowns {
-  margin-top: 1rem;
+.panel-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .seg {
@@ -969,11 +969,6 @@ main:focus {
   font-variant-numeric: tabular-nums;
 }
 
-.survival-stat-lead dd {
-  font-size: 1.25rem;
-  font-weight: 650;
-}
-
 .report-footer {
   display: grid;
   gap: 0.55rem;
@@ -1087,7 +1082,7 @@ main:focus {
 }
 
 @media (max-width: 1000px) {
-  .kpis {
+  .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1112,14 +1107,10 @@ main:focus {
 }
 
 @media (max-width: 560px) {
-  .kpis {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .card-head,
   .card-body,
   .card-foot,
-  .kpi {
+  .stat {
     padding-inline: 1rem;
   }
 
@@ -1147,6 +1138,10 @@ main:focus {
 
   .rank-table .col-share {
     display: none;
+  }
+
+  .overview-panel {
+    padding-inline: 1rem;
   }
 
   .card-actions {
