@@ -1,0 +1,163 @@
+.activity-view {
+  color: var(--ink);
+  min-width: 0;
+}
+.activity-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 10px;
+}
+.activity-toolbar > div:first-child {
+  margin-right: auto;
+}
+.activity-toolbar > div:first-child div,
+.activity-note {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.activity-toolbar label,
+.activity-years {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+.activity-toolbar select,
+.activity-toolbar button {
+  min-height: 44px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0 9px;
+  font: inherit;
+}
+.activity-toolbar select {
+  max-width: 180px;
+}
+.activity-toolbar button {
+  min-width: 44px;
+  cursor: pointer;
+}
+.activity-toolbar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.activity-map {
+  margin-top: 14px;
+  min-width: 0;
+}
+.activity-map h4 {
+  margin: 0 0 7px;
+  font-size: 0.8rem;
+}
+.activity-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 3px 2px 5px;
+  scroll-padding-inline-start: 140px;
+}
+.activity-grid {
+  --activity-size: 18px;
+  --activity-gap: 3px;
+  --activity-label: 132px;
+  width: max-content;
+}
+.activity-row {
+  display: grid;
+  grid-template-columns: var(--activity-label) repeat(
+      var(--activity-columns),
+      var(--activity-size)
+    );
+  gap: var(--activity-gap);
+  margin-bottom: var(--activity-gap);
+}
+.activity-axis {
+  height: 16px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.activity-axis span {
+  white-space: nowrap;
+}
+.activity-label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  padding-right: 6px;
+}
+.activity-cell {
+  width: var(--activity-size);
+  height: var(--activity-size);
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--chip);
+  cursor: pointer;
+}
+.activity-cell[data-level="1"] {
+  background: color-mix(in srgb, var(--activity-tone) 20%, var(--surface));
+}
+.activity-cell[data-level="2"] {
+  background: color-mix(in srgb, var(--activity-tone) 34%, var(--surface));
+}
+.activity-cell[data-level="3"] {
+  background: color-mix(in srgb, var(--activity-tone) 52%, var(--surface));
+}
+.activity-cell[data-level="4"] {
+  background: color-mix(in srgb, var(--activity-tone) 72%, var(--surface));
+}
+.activity-cell.activity-unobserved {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--surface) 0 4px,
+    var(--rule-strong) 4px 5px
+  );
+}
+.activity-view :focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 2;
+}
+.activity-cell:focus-visible {
+  outline-offset: -2px;
+}
+.activity-detail {
+  height: 3em;
+  overflow: auto;
+  padding-top: 4px;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.activity-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+}
+@media (max-width: 650px) {
+  .activity-toolbar > div:first-child {
+    flex-basis: 100%;
+  }
+  .activity-grid {
+    --activity-label: 105px;
+    --activity-size: 28px;
+    --activity-gap: 4px;
+  }
+}
+@media (pointer: coarse) {
+  .activity-grid {
+    --activity-size: 44px;
+  }
+}
