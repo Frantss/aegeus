@@ -111,12 +111,8 @@
   z-index: 2;
   outline-offset: 1px;
 }
-.activity-detail {
-  height: 3em;
-  overflow: auto;
-  padding-top: 4px;
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
+.activity-frame {
+  position: relative;
 }
 .activity-legend {
   display: flex;

@@ -9,6 +9,11 @@ import {
   type ThemeName,
   type ContributorColorScale,
 } from "../charts";
+import {
+  ChartReadout,
+  useChartHover,
+  type ReadoutContent,
+} from "./chart-hover";
 import { formatCount, formatDate } from "./data";
 import { breakdown } from "./overview";
 import { shareChange } from "./comparison-data";
@@ -22,6 +27,12 @@ export interface BreakdownTab {
   noun: string;
   /** Rows shown before the card expands, including the merged "more" row. */
   collapsedRows: number;
+}
+
+interface RowReading {
+  label: string;
+  x: number;
+  y: number;
 }
 
 interface BreakdownCardProps {
@@ -43,7 +54,39 @@ export function BreakdownCard(props: BreakdownCardProps) {
   const [active, setActive] = createSignal(0);
   const [expanded, setExpanded] = createSignal(false);
   const [sort, setSort] = createSignal<"change" | "magnitude">("change");
-  const [focused, setFocused] = createSignal<string | null>(null);
+  let rowsHost: HTMLDivElement | undefined;
+  const [hostSize, setHostSize] = createSignal({ width: 0, height: 0 });
+
+  /** The reading for a row button: its label and the end of its bar, in host pixels. */
+  function readingFor(button: Element): RowReading | null {
+    if (rowsHost === undefined) return null;
+    const label = button.getAttribute("data-label");
+    const bar = button.querySelector(".share-shift-bar") ?? button;
+    if (label === null) return null;
+    const host = rowsHost.getBoundingClientRect();
+    const box = bar.getBoundingClientRect();
+    const row = button.getBoundingClientRect();
+    setHostSize({ width: host.width, height: host.height });
+    const negative = bar.getAttribute("data-negative") === "true";
+    return {
+      label,
+      x: (negative ? box.left : box.right) - host.left,
+      y: row.top + row.height / 2 - host.top,
+    };
+  }
+  const hover = useChartHover<RowReading>({
+    pick: (_x, y) => {
+      if (rowsHost === undefined) return null;
+      const buttons = rowsHost.querySelectorAll(".share-shift-row");
+      const host = rowsHost.getBoundingClientRect();
+      for (const button of buttons) {
+        const box = button.getBoundingClientRect();
+        if (y >= box.top - host.top && y < box.bottom - host.top)
+          return readingFor(button);
+      }
+      return null;
+    },
+  });
   const buttons: HTMLButtonElement[] = [];
   const tab = () => props.tabs[active()] ?? props.tabs[0]!;
   const theme = () => getTheme(props.theme);
@@ -122,6 +165,44 @@ export function BreakdownCard(props: BreakdownCardProps) {
     buttons[next]?.focus();
   }
 
+  const shareOf = (value: number, total: number) =>
+    total > 0 ? `${((value / total) * 100).toFixed(2)}%` : "Unavailable";
+  const readout = createMemo((): ReadoutContent | null => {
+    const reading = hover.active();
+    if (reading === null) return null;
+    const row = rows().find((entry) => entry.label === reading.label);
+    if (row === undefined) return null;
+    const delta = shareChange(
+      row.value,
+      row.before,
+      table().total,
+      table().totalBefore,
+    );
+    return {
+      title: row.label,
+      rows: [
+        {
+          label: props.compareDate,
+          value: `${shareOf(row.before, table().totalBefore)} · ${formatCount(row.before)} lines`,
+        },
+        {
+          label: formatDate(props.data[tab().kind].ts[props.selected]),
+          value: `${shareOf(row.value, table().total)} · ${formatCount(row.value)} lines`,
+        },
+        {
+          label: "Change",
+          value:
+            delta === null
+              ? "Unavailable"
+              : `${delta > 0 ? "+" : ""}${delta.toFixed(2)} pp`,
+          total: true,
+        },
+      ],
+      x: reading.x,
+      y: reading.y,
+    };
+  });
+
   return (
     <section class="card" aria-labelledby={`${props.id}-name`}>
       <h2 class="sr-only" id={`${props.id}-name`}>
@@ -169,7 +250,19 @@ export function BreakdownCard(props: BreakdownCardProps) {
             </select>
           </label>
         </div>
-        <div class="share-shift-rows">
+        <div
+          class="share-shift-rows"
+          ref={(element) => {
+            rowsHost = element;
+            hover.host(element);
+          }}
+          onPointerMove={hover.handlers.onPointerMove}
+          onPointerDown={hover.handlers.onPointerDown}
+          onPointerLeave={hover.handlers.onPointerLeave}
+          onKeyDown={hover.handlers.onKeyDown}
+          onFocusIn={hover.handlers.onFocusIn}
+          onFocusOut={hover.handlers.onFocusOut}
+        >
           <For each={rows()}>
             {(row) => {
               const delta = () =>
@@ -193,14 +286,12 @@ export function BreakdownCard(props: BreakdownCardProps) {
                 <button
                   type="button"
                   class="share-shift-row"
+                  data-label={row.label}
                   aria-label={description()}
-                  onMouseEnter={() => setFocused(row.label)}
-                  onMouseLeave={() => setFocused(null)}
-                  onFocus={() => setFocused(row.label)}
-                  onBlur={() => setFocused(null)}
-                  onClick={() =>
-                    setFocused(focused() === row.label ? null : row.label)
-                  }
+                  onFocus={(event) => {
+                    if (event.currentTarget.matches(":focus-visible"))
+                      hover.show(readingFor(event.currentTarget), true);
+                  }}
                 >
                   <span class="share-shift-name" title={row.label}>
                     {row.label}
@@ -208,6 +299,7 @@ export function BreakdownCard(props: BreakdownCardProps) {
                   <span class="share-shift-plot" aria-hidden="true">
                     <span
                       class="share-shift-bar"
+                      data-negative={(delta() ?? 0) < 0 ? "true" : "false"}
                       style={{
                         left: `${50 + (Math.min(0, delta() ?? 0) / limit()) * 50}%`,
                         width: `${(Math.abs(delta() ?? 0) / limit()) * 50}%`,
@@ -223,11 +315,6 @@ export function BreakdownCard(props: BreakdownCardProps) {
                       ? "N/A"
                       : `${delta()! > 0 ? "+" : ""}${delta()!.toFixed(1)} pp`}
                   </span>
-                  <Show when={focused() === row.label}>
-                    <span class="share-shift-tooltip" aria-hidden="true">
-                      {description()}
-                    </span>
-                  </Show>
                 </button>
               );
             }}
@@ -235,6 +322,12 @@ export function BreakdownCard(props: BreakdownCardProps) {
           <Show when={rows().length === 0}>
             <p>No lines in these snapshots.</p>
           </Show>
+          <ChartReadout
+            content={readout()}
+            width={hostSize().width}
+            height={hostSize().height}
+            announce={false}
+          />
         </div>
       </div>
       <footer class="card-foot">
