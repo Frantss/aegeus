@@ -8,7 +8,9 @@ on:
       - ".github/workflows/release.yml"
       - "scripts/**"
       - "package.json"
-      - "bun.lock"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "vite.config.ts"
   workflow_dispatch:
 
 permissions:
@@ -24,8 +26,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
-      - run: bun run verify
+      - uses: voidzero-dev/setup-vp@v1.21.1
+        with:
+          node-version: 24
+          run-install: false
+          cache: true
+      - run: vp install --frozen-lockfile
+      - run: pnpm run verify
       - name: Check that the tag matches package.json
         if: startsWith(github.ref, 'refs/tags/v')
         run: test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME"
@@ -53,10 +60,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - uses: actions/setup-node@v5
+      - uses: voidzero-dev/setup-vp@v1.21.1
         with:
           node-version: 24
-      - run: bun install --frozen-lockfile
+          run-install: false
+          cache: true
+      - run: vp install --frozen-lockfile
       - run: bun scripts/npm/stage.ts platform
       - run: bun scripts/npm/stage.ts main
       - run: npm pack dist/npm/aegeus dist/npm/cli-* --pack-destination dist/npm/tarballs
@@ -79,12 +88,14 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - uses: actions/setup-node@v5
+      - uses: voidzero-dev/setup-vp@v1.21.1
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+          run-install: false
+          cache: true
       - run: npm install --global npm@latest
-      - run: bun install --frozen-lockfile
+      - run: vp install --frozen-lockfile
       - run: bun scripts/npm/stage.ts main
       - run: npm pack dist/npm/aegeus --pack-destination dist/npm/tarballs
       - uses: actions/download-artifact@v5
