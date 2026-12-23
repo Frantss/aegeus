@@ -33,9 +33,15 @@ export interface MenuItem {
 }
 
 /** A button that discloses a short list of actions or choices. */
+const MENU_ICONS = {
+  calendar: "M3.5 4.5h9v8h-9zM3.5 7h9M6 3v3M10 3v3",
+  download: "M8 3v7M5 7.5 8 10.5l3-3M3.5 12.5h9",
+} as const;
+
 export function MenuButton(props: {
   id: string;
   label: string;
+  icon?: keyof typeof MENU_ICONS;
   items: readonly MenuItem[];
 }) {
   const [open, setOpen] = createSignal(false);
@@ -82,6 +88,17 @@ export function MenuButton(props: {
         aria-controls={`${props.id}-list`}
         onClick={() => setOpen(!open())}
       >
+        {props.icon !== undefined && (
+          <svg
+            class="menu-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+          >
+            <path d={MENU_ICONS[props.icon]} />
+          </svg>
+        )}
         {props.label}
         <svg
           class="menu-caret"

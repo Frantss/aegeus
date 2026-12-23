@@ -290,8 +290,8 @@ main:focus {
 
 .dash-title {
   margin: 0;
-  font-size: 1.65rem;
-  font-weight: 680;
+  font-size: 1.3rem;
+  font-weight: 650;
   line-height: 1.15;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
@@ -325,6 +325,25 @@ main:focus {
 
 .menu {
   position: relative;
+}
+
+.dash-actions .button-quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+.dash-actions .button-quiet:hover,
+.dash-actions .button-quiet[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--chip);
+}
+
+.menu-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .menu-caret {
@@ -390,9 +409,11 @@ main:focus {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: 1px solid var(--rule);
   border-radius: 10px;
   background: var(--surface);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.035),
+    0 1px 3px rgb(0 0 0 / 0.06);
 }
 
 .text-tabs {
@@ -445,15 +466,14 @@ main:focus {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 1rem;
-  padding: 0.65rem 1.5rem;
-  border-top: 1px solid var(--rule);
+  padding: 0.25rem 1.5rem 1.1rem;
   color: var(--muted);
   font-size: 0.875rem;
 }
 
 .card-foot strong {
-  color: var(--ink);
-  font-weight: 600;
+  color: var(--ink-soft);
+  font-weight: 500;
 }
 
 .card-empty {
@@ -857,7 +877,6 @@ main:focus {
 
 .rank-table thead th {
   padding: 0 0 0.35rem;
-  border-bottom: 1px solid var(--rule);
   color: var(--muted);
   font-size: 0.75rem;
   font-weight: 450;
@@ -1124,13 +1143,20 @@ main:focus {
 }
 
 @media (max-width: 560px) {
+  .stat {
+    padding: 0.6rem 0.75rem;
+  }
+
+  .stat-value {
+    font-size: 1.2rem;
+  }
+
   .text-tabs {
     margin-inline: 1rem;
   }
 
   .card-body,
-  .card-foot,
-  .stat {
+  .card-foot {
     padding-inline: 1rem;
   }
 

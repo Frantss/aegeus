@@ -183,6 +183,7 @@ export function Dashboard(props: DashboardProps) {
           <div class="dash-actions">
             <MenuButton
               id="compare-menu"
+              icon="calendar"
               label={compareLabel()}
               items={COMPARE_PERIODS.map((choice) => ({
                 label: `Compare with ${choice.label}`,
@@ -192,6 +193,7 @@ export function Dashboard(props: DashboardProps) {
             />
             <MenuButton
               id="export-menu"
+              icon="download"
               label="Export"
               items={[
                 {
