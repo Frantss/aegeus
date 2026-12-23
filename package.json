@@ -26,10 +26,10 @@
     "solid-js": "2.0.6"
   },
   "dependencies": {
-    "@argix/describe": "./vendor/argix/argix-describe-0.1.0-c6d12678ab.tgz",
-    "@argix/parse": "./vendor/argix/argix-parse-0.1.0-67a20ebaad.tgz",
-    "@argix/runner": "./vendor/argix/argix-runner-0.1.0-76bb05ad50.tgz",
-    "@argix/terminal": "./vendor/argix/argix-terminal-0.1.0.tgz",
+    "@argix/describe": "0.1.1",
+    "@argix/parse": "0.1.1",
+    "@argix/runner": "0.1.0",
+    "@argix/terminal": "0.1.1",
     "@resvg/resvg-js": "2.6.2",
     "valibot": "1.6.0"
   }
