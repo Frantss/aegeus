@@ -1,6 +1,6 @@
 {
   "name": "aegeus",
-  "version": "0.1.0-dev",
+  "version": "0.1.0-preview.1",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
