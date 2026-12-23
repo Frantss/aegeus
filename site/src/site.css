@@ -281,50 +281,139 @@ small {
 }
 .history {
   margin-top: clamp(12px, 2.5svh, 24px);
-  background: #131316;
-  color: #fafafa;
-  border: 1px solid #3f3f46;
-  border-radius: 8px;
-  width: min(100%, max(52svh, 17rem), 29rem);
+  width: min(100%, 30rem);
+  color: var(--muted);
   font-size: clamp(12px, 1vw, 15px);
+  font-variant-numeric: tabular-nums;
 }
 .chart-heading,
-.chart-key {
+.readout,
+.timeline {
   display: flex;
   align-items: center;
-  padding-inline: 4%;
-}
-.chart-heading {
   justify-content: space-between;
 }
+.chart-heading {
+  color: var(--paper);
+  font-weight: 500;
+}
 .history .chart-heading a {
-  color: #d4d4d8;
+  color: var(--muted);
   margin: 0;
+  font-weight: 400;
   text-decoration: none;
 }
 .history .chart-heading a:hover {
+  color: var(--teal);
   text-decoration: underline;
 }
-.history img {
-  display: block;
-  width: 100%;
-  height: auto;
+.plot {
+  position: relative;
+  height: clamp(100px, 23svh, 245px);
+  margin: 10px 4px 0 3.4em;
 }
-.chart-key {
-  gap: 12px;
-  color: #d4d4d8;
-  padding-block: 10px;
+.plot img,
+.plot input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.plot input {
+  opacity: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.plot:has(:focus-visible) {
+  outline: 2px solid var(--teal);
+  outline-offset: 4px;
+}
+.tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed #50728699;
+}
+.tick span {
+  position: absolute;
+  right: calc(100% + 8px);
+  translate: 0 -50%;
+}
+.cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--paper);
+}
+.half-life {
+  position: absolute;
+  top: 50%;
+  left: 26.15%;
+  padding: 0 0 10px 9px;
+  translate: 0 -100%;
+  color: var(--paper);
+}
+.half-life:before {
+  content: "";
+  position: absolute;
+  bottom: -5px;
+  left: -5px;
+  background: #60a5fa;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  outline: 2px solid var(--sea);
+}
+.timeline {
+  margin: 9px 0 0 3.4em;
+  gap: 10px;
+}
+.timeline svg {
+  cursor: ew-resize;
+  touch-action: pan-y;
+  height: 20px;
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+}
+.timeline polyline,
+.timeline line {
+  fill: none;
+  stroke: var(--muted);
+  vector-effect: non-scaling-stroke;
+}
+.timeline line {
+  stroke: var(--teal);
+  stroke-width: 4px;
+}
+.readout {
+  margin-top: 10px;
+  color: var(--muted);
+  gap: 4px;
   flex-wrap: wrap;
 }
-.chart-key span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.readout b {
+  color: var(--paper);
+  font-weight: 500;
 }
-.chart-key i {
+.series-key:before {
+  content: "";
+  display: inline-block;
   width: 8px;
   height: 8px;
+  background: var(--series);
   border-radius: 50%;
+  margin-right: 5px;
+  outline: 1px solid #ffffff45;
+}
+@media (max-width: 360px) {
+  .readout {
+    letter-spacing: -0.025em;
+  }
+  .history .plot {
+    height: 14svh;
+  }
 }
 section:has(.history) h2 {
   font-size: min(5vw, 8svh);
@@ -474,21 +563,23 @@ footer:before {
   .history {
     margin-top: 8px;
   }
-  .chart-key {
-    padding-block: 5px;
-    gap: 6px;
+  .plot {
+    height: clamp(78px, 16svh, 154px);
+    margin-top: 6px;
   }
-  .history img {
-    max-height: 21svh;
-    object-fit: contain;
+  .readout {
+    margin-top: 5px;
   }
 }
 @media (max-height: 520px) {
   section:has(.history) h2 br {
     display: none;
   }
-  .chart-key {
-    padding-block: 2px;
+  .plot {
+    height: 16svh;
+  }
+  .timeline {
+    margin-top: 5px;
   }
 }
 @media (max-height: 600px) and (orientation: landscape) {

@@ -70,8 +70,7 @@ function Landing() {
                 it <em>written?</em>
               </h2>
               <p>
-                Each band tracks one year’s code. By late 2023, 398 lines from
-                2022 remained.
+                Each band tracks a year’s code. Lighter bands show newer lines.
               </p>
               <HistoryChart
                 chart="cohorts"
@@ -86,14 +85,11 @@ function Landing() {
                 Whose work <br />
                 <em>remains?</em>
               </h2>
-              <p>
-                Erik Bernhardsson last edited 64% of the surviving lines.
-                Northbadge edited 22%.
-              </p>
+              <p>Erik Bernhardsson last edited 675 of the 1,049 lines.</p>
               <HistoryChart
                 chart="authors"
-                title="Share by author"
-                alt="Share of lines by author from 2016 to 2023. Erik Bernhardsson’s share falls as other authors contribute."
+                title="Lines by author"
+                alt="Lines of code by author from 2016 to 2023. Erik Bernhardsson’s work accounts for 675 of the final 1,049 lines."
               />
             </div>
           </section>
