@@ -2,9 +2,11 @@ import {
   command,
   argument,
   flag,
-  meta as commandMeta,
+  meta,
   option,
-  validate as validationTag,
+  validate,
+  parser,
+  version,
 } from "@argix/describe";
 import * as v from "valibot";
 import packageJson from "../../package.json" with { type: "json" };
@@ -28,8 +30,6 @@ export const DATASET_KEYS = [
 
 export type DatasetKey = (typeof DATASET_KEYS)[number];
 export const INSPECT_INSIGHT_ACTIONS = ["modules", ...INSIGHT_IDS] as const;
-export type InspectInsightAction = (typeof INSPECT_INSIGHT_ACTIONS)[number];
-export type ReportFormat = "html" | "png";
 
 const integer = (min: number, max = Number.MAX_SAFE_INTEGER, name?: string) =>
   v.pipe(
@@ -107,7 +107,7 @@ const bucket = {
   interval: option(
     v.optional(seconds("option '--interval' "), String(DEFAULT_INTERVAL)),
     {
-      description: "Bucket size in seconds",
+      description: "Bucket size in seconds or with s, m, h, d, w",
       defaultDescription: String(DEFAULT_INTERVAL),
     },
   ),
@@ -199,6 +199,7 @@ const configOptions = {
 const path = argument(v.optional(v.string(), "."), {
   required: false,
   description: "Repository path",
+  defaultDescription: ".",
 });
 const history = { ...filters, ...bucket, path };
 const theme = option(
@@ -239,13 +240,18 @@ const scope = {
 const insightOptions = { ...inspectBase, ...filters, ...configOptions };
 
 export const cli = command({
-  ...commandMeta({
+  ...meta({
     name: "aegeus",
-    version: packageJson.version,
     description: "Analyze Git repository history",
     defaultCommand: "analyze",
   }),
-  [validationTag]: (parsed) => {
+  ...version(packageJson.version, { alias: "v" }),
+  ...parser({
+    unknownOptions: "reject",
+    optionPlacement: "anywhere",
+    optionValues: "next",
+  }),
+  [validate]: (parsed) => {
     if (parsed.noCache && parsed.database !== undefined) {
       throw new Error("option '--no-cache' cannot be used with '--database'");
     }
@@ -266,6 +272,7 @@ export const cli = command({
   },
   ...rootShared,
   analyze: command({
+    ...meta({ description: "Analyze repository history" }),
     ...history,
     output: option(v.optional(v.string()), {
       alias: "o",
@@ -273,10 +280,12 @@ export const cli = command({
     }),
   }),
   serve: command({
+    ...meta({ description: "Serve an interactive dashboard" }),
     ...history,
     theme,
     port: option(v.optional(integer(1, 65535, "port"), String(DEFAULT_PORT)), {
       description: "Port to listen on",
+      defaultDescription: String(DEFAULT_PORT),
     }),
     open: flag({
       default: true,
@@ -290,6 +299,7 @@ export const cli = command({
     }),
   }),
   report: command({
+    ...meta({ description: "Write an HTML report or PNG charts" }),
     ...history,
     theme,
     output: option(v.optional(v.string()), {
@@ -304,7 +314,7 @@ export const cli = command({
         ),
       ),
       {
-        description: "Output format",
+        description: "Output format: html or png",
       },
     ),
     chart: option(
@@ -315,13 +325,20 @@ export const cli = command({
         ),
       ),
       {
-        description: "PNG chart",
+        description: `PNG chart: ${DATASET_KEYS.join(", ")}`,
       },
     ),
   }),
   inspect: command({
-    hotspots: command(inspectBase),
+    ...meta({ description: "Inspect repository history and insights" }),
+    hotspots: command({
+      ...meta({ description: "List the files with the most changes" }),
+      ...inspectBase,
+    }),
     coupling: command({
+      ...meta({
+        description: "List files that change with a repository file",
+      }),
       file: argument(v.string("inspect coupling needs a repo-relative file"), {
         required: true,
         name: "file",
@@ -329,17 +346,54 @@ export const cli = command({
       }),
       ...inspectBase,
     }),
-    modules: command(insightOptions),
-    "ownership-concentration": command({ ...insightOptions, by }),
-    redundancy: command({ ...insightOptions, by }),
-    "inactive-ownership": command({ ...insightOptions, by }),
-    "active-hotspots": command(insightOptions),
-    "hotspot-drift": command(insightOptions),
-    "maintenance-exposure": command(insightOptions),
-    "module-coupling": command(insightOptions),
-    "coupling-evolution": command(insightOptions),
-    "change-amplification": command({ ...insightOptions, by }),
+    modules: command({
+      ...meta({ description: "Inspect repository modules" }),
+      ...insightOptions,
+    }),
+    "ownership-concentration": command({
+      ...meta({ description: "Find files with concentrated ownership" }),
+      ...insightOptions,
+      by,
+    }),
+    redundancy: command({
+      ...meta({ description: "Find redundant ownership" }),
+      ...insightOptions,
+      by,
+    }),
+    "inactive-ownership": command({
+      ...meta({ description: "Find inactive owners" }),
+      ...insightOptions,
+      by,
+    }),
+    "active-hotspots": command({
+      ...meta({ description: "Find active hotspots" }),
+      ...insightOptions,
+    }),
+    "hotspot-drift": command({
+      ...meta({ description: "Find changing hotspots" }),
+      ...insightOptions,
+    }),
+    "maintenance-exposure": command({
+      ...meta({ description: "Measure maintenance exposure" }),
+      ...insightOptions,
+    }),
+    "module-coupling": command({
+      ...meta({ description: "Inspect coupling between modules" }),
+      ...insightOptions,
+    }),
+    "coupling-evolution": command({
+      ...meta({ description: "Track how coupling changes over time" }),
+      ...insightOptions,
+    }),
+    "change-amplification": command({
+      ...meta({ description: "Find changes that affect many files" }),
+      ...insightOptions,
+      by,
+    }),
     "related-files": command({
+      ...meta({
+        description: "Find files related to a repository file",
+      }),
       file: argument(
         v.pipe(
           v.string("inspect related-files needs a repo-relative file"),
@@ -349,9 +403,19 @@ export const cli = command({
       ),
       ...insightOptions,
     }),
-    "unexpected-omissions": command({ ...insightOptions, ...scope }),
-    "reviewer-suggestions": command({ ...insightOptions, ...scope }),
+    "unexpected-omissions": command({
+      ...meta({ description: "Find likely omitted files in a change" }),
+      ...insightOptions,
+      ...scope,
+    }),
+    "reviewer-suggestions": command({
+      ...meta({ description: "Suggest reviewers for a change" }),
+      ...insightOptions,
+      ...scope,
+    }),
   }),
 });
 
 export type Parsed = import("@argix/describe").InferOutput<typeof cli>;
+export type AnalyzeCommand = Extract<Parsed, { command: "analyze" }>;
+export type ServeCommand = Extract<Parsed, { command: "serve" }>;

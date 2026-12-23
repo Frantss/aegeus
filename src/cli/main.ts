@@ -4,28 +4,25 @@ import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { run } from "@argix/runner";
 import { terminal } from "@argix/terminal/bun";
-import { cli } from "./definition";
+import {
+  cli,
+  DATASET_KEYS,
+  INSPECT_INSIGHT_ACTIONS,
+  type DatasetKey,
+  type Parsed,
+  type AnalyzeCommand,
+  type ServeCommand,
+} from "./definition";
+import { resolveReportOptions } from "./report-options";
 import { buildDatasets } from "../analysis/datasets";
 import { analyzeHistory, type HistoryOptions } from "../analysis/history";
 import { collectChanges, collectHistory } from "../collectors";
 import { openRepository } from "../git";
-import { DEFAULT_INTELLIGENCE_CONFIG } from "../insights/contracts";
+import type { InsightRunAction } from "../insights/contracts";
 import { runInsight } from "../insights/run";
 import type { ChangeScope } from "../insights/scope";
 import type { DashboardSignals } from "../insights/dashboard-types";
 import type { Store } from "../storage";
-import {
-  DATASET_KEYS,
-  prepare,
-  toCommand,
-  USAGE,
-  UsageError,
-  type AnalyzeCommand,
-  type DatasetKey,
-  type InspectCommand,
-  type ReportCommand,
-  type ServeCommand,
-} from "./args";
 import { openDatabase, resolveDatabasePath } from "./database";
 import {
   formatInsightCoverage,
@@ -41,19 +38,8 @@ import {
 } from "./repository";
 
 type Datasets = Awaited<ReturnType<typeof buildDatasets>>;
-
-interface AnalysisOptions {
-  readonly path: string;
-  readonly ref: string;
-  readonly interval: number;
-  readonly include: readonly string[];
-  readonly exclude: readonly string[];
-  readonly ignoreWhitespace: boolean;
-  readonly workers: number;
-  readonly allFiles: boolean;
-  readonly database?: string;
-  readonly noCache: boolean;
-}
+type ReportCommand = Extract<Parsed, { command: "report" }> &
+  ReturnType<typeof resolveReportOptions>;
 
 interface Analysis {
   readonly datasets: Datasets;
@@ -87,7 +73,7 @@ function summary(analysis: Analysis, notes: readonly string[]): string {
 }
 
 async function computeAnalysis(
-  command: AnalysisOptions,
+  command: AnalyzeCommand | ReportCommand,
   signal: AbortSignal,
   includeSignals = false,
   includeContributorAliases = false,
@@ -195,12 +181,17 @@ interface Insight {
   readonly count: number;
 }
 
-type LegacyInspectCommand = InspectCommand & {
-  readonly action: "hotspots" | "coupling";
-};
+type ChangeCommand = Extract<
+  Parsed,
+  { command: "inspect hotspots" | "inspect coupling" }
+>;
+type InsightCommand = Extract<
+  Parsed,
+  { command: `inspect ${InsightRunAction}` }
+>;
 
 async function computeInsights(
-  command: LegacyInspectCommand,
+  command: ChangeCommand,
   signal: AbortSignal,
 ): Promise<Insight[]> {
   const repo = await raceAbort(signal, openRepository(command.path));
@@ -222,12 +213,8 @@ async function computeInsights(
     });
     throwIfAborted(signal);
     const entries =
-      command.action === "coupling"
-        ? (() => {
-            if (command.file === undefined)
-              throw new Error("Missing coupling file");
-            return index.coupling(command.file, command.limit);
-          })()
+      command.command === "inspect coupling"
+        ? index.coupling(command.file, command.limit)
         : index.hotspots(command.limit);
     return entries.map((entry) => ({
       path: entry.path,
@@ -456,7 +443,8 @@ async function report(
   return 0;
 }
 
-function scopeOf(command: InspectCommand): ChangeScope | undefined {
+function scopeOf(command: InsightCommand): ChangeScope | undefined {
+  if (!("staged" in command)) return undefined;
   if (command.staged === true) return { kind: "staged" };
   if (command.worktree === true) return { kind: "worktree" };
   if (command.base !== undefined) {
@@ -466,7 +454,7 @@ function scopeOf(command: InspectCommand): ChangeScope | undefined {
 }
 
 async function computeIntelligenceReport(
-  command: InspectCommand,
+  command: InsightCommand,
   signal: AbortSignal,
 ) {
   const root = await resolveRepositoryRoot(command.path, signal);
@@ -475,43 +463,61 @@ async function computeIntelligenceReport(
   await using store = await openDatabase(databasePath);
   throwIfAborted(signal);
   const scope = scopeOf(command);
+  const action = INSPECT_INSIGHT_ACTIONS.find(
+    (id) => command.command === `inspect ${id}`,
+  );
+  if (!action) throw new Error(`Unknown insight: ${command.command}`);
   return await runInsight({
     root,
-    action: command.action as Parameters<typeof runInsight>[0]["action"],
+    action,
     ref: command.ref,
     selection: {
-      include: command.include ?? [],
-      exclude: command.exclude ?? [],
-      allFiles: command.allFiles ?? false,
+      include: command.include,
+      exclude: command.exclude,
+      allFiles: command.allFiles,
     },
-    ignoreWhitespace: command.ignoreWhitespace ?? false,
-    config: command.config ?? DEFAULT_INTELLIGENCE_CONFIG,
+    ignoreWhitespace: command.ignoreWhitespace,
+    config: {
+      ownerThreshold: command.ownerThreshold,
+      minLines: command.minLines,
+      inactivityWindowMs: command.inactivityWindowMs,
+      activityWindowMs: command.activityWindowMs,
+      halfLifeMs: command.halfLifeMs,
+      driftWindowMs: command.driftWindowMs,
+      minJoint: command.minJoint,
+      maxCommitFiles: command.maxCommitFiles,
+      minWindowTouches: command.minWindowTouches,
+      minCouplingDelta: command.minCouplingDelta,
+      minOmissionConfidence: command.minOmissionConfidence,
+    },
     store,
     signal,
-    ...(command.workers === undefined ? {} : { workers: command.workers }),
-    ...(command.by === undefined ? {} : { by: command.by }),
-    ...(command.file === undefined ? {} : { path: command.file }),
+    workers: command.workers,
+    ...("by" in command ? { by: command.by } : {}),
+    ...("file" in command ? { path: command.file } : {}),
     ...(scope === undefined ? {} : { scope }),
   });
 }
 
-async function inspect(
-  command: InspectCommand,
+async function inspectChanges(
+  command: ChangeCommand,
   signal: AbortSignal,
 ): Promise<number> {
-  if (command.action === "hotspots" || command.action === "coupling") {
-    const legacy = command as LegacyInspectCommand;
-    const entries = await computeInsights(legacy, signal);
-    throwIfAborted(signal);
-    if (legacy.json) {
-      process.stdout.write(`${JSON.stringify(entries, null, 2)}\n`);
-    } else {
-      let output = "";
-      for (const entry of entries) output += `${entry.count}\t${entry.path}\n`;
-      process.stdout.write(output);
-    }
-    return 0;
+  const entries = await computeInsights(command, signal);
+  throwIfAborted(signal);
+  if (command.json) {
+    process.stdout.write(`${JSON.stringify(entries, null, 2)}\n`);
+  } else {
+    let output = "";
+    for (const entry of entries) output += `${entry.count}\t${entry.path}\n`;
+    process.stdout.write(output);
   }
+  return 0;
+}
+async function inspectInsight(
+  command: InsightCommand,
+  signal: AbortSignal,
+): Promise<number> {
   const report = await computeIntelligenceReport(command, signal);
   throwIfAborted(signal);
   const limited =
@@ -523,7 +529,9 @@ async function inspect(
   } else {
     process.stdout.write(formatInspectReport(limited));
     if (!command.quiet)
-      process.stderr.write(formatInsightCoverage(report, command.by));
+      process.stderr.write(
+        formatInsightCoverage(report, "by" in command ? command.by : undefined),
+      );
   }
   return 0;
 }
@@ -576,50 +584,26 @@ async function serve(command: ServeCommand): Promise<number> {
 }
 
 export async function main(argv = Bun.argv.slice(2)): Promise<number> {
-  const term = terminal({ setExitCode() {} });
-  let normalized: string[];
-  try {
-    normalized = prepare(argv);
-  } catch (error) {
-    if (!(error instanceof UsageError)) throw error;
-    term.error(error.message);
-    term.warn("Try 'aegeus --help'.");
-    return 2;
-  }
-  if (normalized[0] === "--help") {
-    term.line(USAGE);
-    return 0;
-  }
-  const code = await run({
+  return run({
     cli,
-    terminal: term,
-    argv: normalized,
-    async execute(data, { signal }) {
-      const command = toCommand(data);
-      try {
-        switch (command.command) {
-          case "analyze":
-            return await analyze(command, signal);
-          case "report":
-            return await report(command, signal);
-          case "serve":
-            return await serve(command);
-          case "inspect":
-            return await inspect(command, signal);
-        }
-      } catch (error) {
-        if (signal.aborted) return 130;
-        term.error(`Error: ${errorMessage(error)}`);
-        return 1;
+    terminal: terminal(),
+    argv,
+    execute(data, { signal }) {
+      switch (data.command) {
+        case "analyze":
+          return analyze(data, signal);
+        case "serve":
+          return serve(data);
+        case "report":
+          return report({ ...data, ...resolveReportOptions(data) }, signal);
+        case "inspect hotspots":
+        case "inspect coupling":
+          return inspectChanges(data, signal);
+        default:
+          return inspectInsight(data, signal);
       }
     },
   });
-  if (code === 2) term.warn("Try 'aegeus --help'.");
-  return code;
 }
 
-if (import.meta.main) {
-  const exitCode = await main();
-  if (exitCode === 130) process.exit(exitCode);
-  process.exitCode = exitCode;
-}
+if (import.meta.main) await main();

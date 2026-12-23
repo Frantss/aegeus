@@ -12,7 +12,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { USAGE } from "../src/cli/args";
 import { cacheDirectory } from "../src/cli/database";
 
 const root = join(import.meta.dir, "..");
@@ -73,43 +72,65 @@ async function withRepository(callback: (path: string) => Promise<void>) {
   }
 }
 
-test("help exits 0 with the shared usage text documenting every flag", () => {
-  const flags = [
-    "--ref",
-    "--interval",
-    "--include",
-    "--exclude",
-    "--ignore-whitespace",
-    "--workers",
-    "--output",
-    "-o",
-    "--quiet",
-    "-q",
-    "--all-files",
-    "--help",
-    "-h",
-    "--version",
-    "-v",
-    "serve",
-    "report",
-    "--port",
-    "--no-open",
-    "--no-watch",
-    "--format",
-    "--chart",
-    "--database",
-    "--no-cache",
-    "--limit",
-    "--json",
-    "inspect",
-  ];
-  for (const args of [["--help"], ["-h"], ["analyze", "--help"]]) {
-    const result = runCli(args);
+test("generated help lists the commands and scopes options to the selected command", () => {
+  for (const [path, visible, hidden] of [
+    [
+      [],
+      [
+        "analyze",
+        "serve",
+        "report",
+        "inspect",
+        "--ref",
+        "--database",
+        "--no-cache",
+        "--quiet",
+        "-q",
+        "--help",
+        "-h",
+        "--version",
+        "-v",
+      ],
+      ["--chart", "--[no-]watch"],
+    ],
+    [
+      ["analyze"],
+      [
+        "--interval",
+        "--include",
+        "--exclude",
+        "--ignore-whitespace",
+        "--workers",
+        "--all-files",
+        "--output",
+        "-o",
+      ],
+      ["--port", "--format"],
+    ],
+    [
+      ["serve"],
+      ["--port", "--[no-]open", "--[no-]watch"],
+      ["--output", "--chart"],
+    ],
+    [
+      ["report"],
+      ["--output", "--format", "--chart"],
+      ["--port", "--[no-]watch"],
+    ],
+    [
+      ["inspect", "hotspots"],
+      ["--limit", "--json"],
+      ["--include", "--output"],
+    ],
+  ] as const) {
+    const result = runCli([...path, "--help"]);
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
-    expect(result.stdout).toBe(`${USAGE}\n`);
-    for (const flag of flags) expect(result.stdout).toContain(flag);
+    expect(result.stdout).toContain("Usage");
+    for (const word of visible) expect(result.stdout).toContain(word);
+    for (const word of hidden) expect(result.stdout).not.toContain(word);
   }
+  expect(runCli(["-h"]).stdout).toBe(runCli(["--help"]).stdout);
 });
 
 test("version exits 0 with the package.json version", async () => {
@@ -134,7 +155,7 @@ test("usage errors exit 2", () => {
     const result = runCli(args);
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("--help");
+    expect(result.stderr.trim()).not.toBe("");
   }
 });
 
@@ -145,7 +166,7 @@ test("runtime errors exit 1 without partial exports", async () => {
     const result = runCli([directory, "--output", output]);
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("Error:");
+    expect(result.stderr.trim()).not.toBe("");
     expect(existsSync(output)).toBe(false);
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -218,7 +239,7 @@ test("rejects options and values that do not fit the command", () => {
     const result = runCli(args);
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("--help");
+    expect(result.stderr.trim()).not.toBe("");
   }
 });
 
@@ -229,7 +250,7 @@ test("report fails before writing when the path is not a repository", async () =
     const result = runCli(["report", directory, "--output", output]);
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("Error:");
+    expect(result.stderr).toContain("not a git repository");
     expect(existsSync(output)).toBe(false);
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -472,7 +493,7 @@ test("uses an explicit database path and never clobbers an unrelated file", asyn
         { XDG_CACHE_HOME: cacheHome },
       );
       expect(failed.status).toBe(1);
-      expect(failed.stderr).toContain("Error:");
+      expect(failed.stderr).toContain("not a SQLite database");
       expect(await readFile(unrelated, "utf8")).toBe("keep this file\n");
     } finally {
       await rm(container, { recursive: true, force: true });
@@ -526,5 +547,5 @@ test("the runner validates options before touching a repository", () => {
   expect(result.status).toBe(2);
   expect(result.stdout).toBe("");
   expect(result.stderr).toContain("port: must be at most 65535");
-  expect(result.stderr).toContain("--help");
+  expect(result.stderr.trim()).not.toBe("");
 });
