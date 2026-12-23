@@ -8,6 +8,7 @@ import {
   type DashboardPayload,
 } from "./data";
 import { useTheme } from "./theme";
+import type { DashboardExtension } from "../analysis/dashboard-contracts";
 
 type StatusKind = "idle" | "loading" | "ready" | "warn" | "error";
 
@@ -86,12 +87,18 @@ function UnavailableScreen(props: { message: string }) {
 function LiveApp(props: { initial: BootPayload }) {
   const { preference, theme, setPreference } = useTheme(props.initial.theme);
   const live = createMemo(() => props.initial.data === null);
-  const [report, setReport] = createSignal<DashboardPayload | null>(() =>
+  const [report, setReport] = createSignal<
+    (DashboardPayload & DashboardExtension) | null
+  >(() =>
     props.initial.data === null
       ? null
       : {
           data: props.initial.data,
           contributorAliases: props.initial.contributorAliases,
+          capabilities: (props.initial as BootPayload & DashboardExtension)
+            .capabilities,
+          repositories: (props.initial as BootPayload & DashboardExtension)
+            .repositories,
         },
   );
   const data = () => report()?.data ?? null;
@@ -248,6 +255,8 @@ function LiveApp(props: { initial: BootPayload }) {
           <Dashboard
             data={datasets()}
             contributorAliases={report()?.contributorAliases}
+            capabilities={report()?.capabilities}
+            repositories={report()?.repositories}
             repository={props.initial.repository}
             revision={props.initial.ref}
             theme={theme()}

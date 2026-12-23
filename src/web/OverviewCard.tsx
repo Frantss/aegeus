@@ -1,6 +1,10 @@
 /** @jsxImportSource @solidjs/web */
 import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
+import type {
+  Capability,
+  DashboardCapabilities,
+} from "../analysis/dashboard-contracts";
 import {
   chartSeries,
   formatDuration,
@@ -23,6 +27,10 @@ import {
   totalLinesAt,
 } from "./overview";
 import { SurvivalPanel } from "./Survival";
+import { ActivityHeatmap } from "./ActivityHeatmap";
+import { CategorySurvival } from "./CategorySurvival";
+import { LanguageComparison } from "./LanguageComparison";
+import { MilestoneOverlay } from "./MilestoneOverlay";
 
 type StatKey = "lines" | "authors" | "recent" | "halfLife";
 
@@ -49,6 +57,7 @@ const CHART_MODES: readonly ChartMode[] = [
 
 interface OverviewProps {
   data: Datasets;
+  capabilities?: DashboardCapabilities;
   theme: ThemeName;
   contributorColors?: ContributorColorScale;
   stamps: readonly string[];
@@ -72,6 +81,29 @@ interface Stat {
 /** The summary numbers as tabs, and the chart for the selected one. */
 export function Overview(props: OverviewProps) {
   const [stat, setStat] = createSignal<StatKey>("lines");
+  const [linesView, setLinesView] = createSignal<
+    "history" | "extensions" | "milestones"
+  >("history");
+  const [authorsView, setAuthorsView] = createSignal<"history" | "activity">(
+    "history",
+  );
+  const [survivalView, setSurvivalView] = createSignal<
+    "overall" | "categories"
+  >("overall");
+  const available = <T,>(capability: Capability<T> | undefined) =>
+    capability?.status === "available" ? capability.data : undefined;
+  const activity = () => available(props.capabilities?.activity);
+  const origins = () => available(props.capabilities?.categoryOrigins);
+  const releases = () => available(props.capabilities?.releases);
+  const showActivity = () =>
+    authorsView() === "activity" && activity() !== undefined;
+  const showCategories = () =>
+    survivalView() === "categories" && (origins()?.length ?? 0) > 0;
+  const standardView = () =>
+    stat() === "recent" ||
+    (stat() === "lines" && linesView() === "history") ||
+    (stat() === "authors" && !showActivity()) ||
+    (stat() === "halfLife" && !showCategories());
   const tabs: HTMLButtonElement[] = [];
   const latest = () => props.selected === props.stamps.length - 1;
   const scope = () => (latest() ? "current lines" : "lines at this snapshot");
@@ -135,13 +167,23 @@ export function Overview(props: OverviewProps) {
   const subtitle = () => {
     switch (stat()) {
       case "lines":
-        return mode().subtitle;
+        return linesView() === "history"
+          ? mode().subtitle
+          : linesView() === "extensions"
+            ? "Compare extension families over time"
+            : releases()?.length
+              ? "Milestones and release dates across the full history"
+              : "Milestones across the full history";
       case "authors":
-        return "Authors with at least one line at each snapshot";
+        return !showActivity()
+          ? "Authors with at least one line at each snapshot"
+          : "Observed contributor activity through the selected snapshot";
       case "recent":
         return "Share of lines by the year they were added";
       case "halfLife":
-        return "Share of lines still present after each year";
+        return !showCategories()
+          ? "Share of lines still present after each year, full history"
+          : "Compare categories across the full history";
     }
   };
 
@@ -246,7 +288,7 @@ export function Overview(props: OverviewProps) {
       >
         <div class="panel-head">
           <p class="panel-sub">{subtitle()}</p>
-          <Show when={stat() === "lines"}>
+          <Show when={stat() === "lines" && linesView() === "history"}>
             <div class="seg" role="group" aria-label="Group lines">
               <For each={CHART_MODES}>
                 {(entry) => (
@@ -263,12 +305,116 @@ export function Overview(props: OverviewProps) {
             </div>
           </Show>
         </div>
+        <Show when={stat() === "lines"}>
+          <div
+            class="overview-modes"
+            role="group"
+            aria-label="Lines of code view"
+          >
+            <button
+              type="button"
+              aria-pressed={linesView() === "history" ? "true" : "false"}
+              onClick={() => setLinesView("history")}
+            >
+              History
+            </button>
+            <button
+              type="button"
+              aria-pressed={linesView() === "extensions" ? "true" : "false"}
+              onClick={() => setLinesView("extensions")}
+            >
+              Compare extensions
+            </button>
+            <button
+              type="button"
+              aria-pressed={linesView() === "milestones" ? "true" : "false"}
+              onClick={() => setLinesView("milestones")}
+            >
+              {releases()?.length ? "Milestones & releases" : "Milestones"}
+            </button>
+          </div>
+        </Show>
+        <Show when={stat() === "authors" && activity()}>
+          <div class="overview-modes" role="group" aria-label="Authors view">
+            <button
+              type="button"
+              aria-pressed={authorsView() === "history" ? "true" : "false"}
+              onClick={() => setAuthorsView("history")}
+            >
+              Line history
+            </button>
+            <button
+              type="button"
+              aria-pressed={authorsView() === "activity" ? "true" : "false"}
+              onClick={() => setAuthorsView("activity")}
+            >
+              Activity &amp; tenure
+            </button>
+          </div>
+        </Show>
+        <Show when={stat() === "halfLife" && origins()?.length}>
+          <div
+            class="overview-modes"
+            role="group"
+            aria-label="Code half-life view"
+          >
+            <button
+              type="button"
+              aria-pressed={survivalView() === "overall" ? "true" : "false"}
+              onClick={() => setSurvivalView("overall")}
+            >
+              Overall
+            </button>
+            <button
+              type="button"
+              aria-pressed={survivalView() === "categories" ? "true" : "false"}
+              onClick={() => setSurvivalView("categories")}
+            >
+              Compare categories
+            </button>
+          </div>
+        </Show>
         <Switch>
           <Match when={stat() === "lines"}>
-            {timeChart(props.data, props.mode, "Lines of code over time")}
+            <Switch>
+              <Match when={linesView() === "history"}>
+                {timeChart(props.data, props.mode, "Lines of code over time")}
+              </Match>
+              <Match when={linesView() === "extensions"}>
+                <LanguageComparison
+                  data={props.data}
+                  theme={props.theme}
+                  selected={props.selected}
+                />
+              </Match>
+              <Match when={linesView() === "milestones"}>
+                <MilestoneOverlay
+                  data={props.data}
+                  theme={props.theme}
+                  releases={releases()}
+                  selected={props.selected}
+                  onSelect={props.onSelect}
+                />
+              </Match>
+            </Switch>
           </Match>
           <Match when={stat() === "authors"}>
-            {timeChart(authorHistory(), "authors", "Active authors over time")}
+            <Show
+              when={showActivity() && activity()}
+              fallback={timeChart(
+                authorHistory(),
+                "authors",
+                "Active authors over time",
+              )}
+            >
+              {(value) => (
+                <ActivityHeatmap
+                  activity={value()}
+                  theme={props.theme}
+                  cutoff={(props.times[props.selected] ?? 0) / 1000}
+                />
+              )}
+            </Show>
           </Match>
           <Match when={stat() === "recent"}>
             {timeChart(
@@ -279,11 +425,18 @@ export function Overview(props: OverviewProps) {
             )}
           </Match>
           <Match when={stat() === "halfLife"}>
-            <SurvivalPanel data={props.data} theme={props.theme} />
+            <Show
+              when={showCategories() ? origins() : undefined}
+              fallback={<SurvivalPanel data={props.data} theme={props.theme} />}
+            >
+              {(value) => (
+                <CategorySurvival origins={value()} theme={props.theme} />
+              )}
+            </Show>
           </Match>
         </Switch>
       </div>
-      <Show when={insight()}>
+      <Show when={standardView() && insight()}>
         {(text) => (
           <footer class="card-foot">
             <strong>{text()}</strong>
