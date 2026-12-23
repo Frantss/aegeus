@@ -1,15 +1,12 @@
 import type { Datasets } from "../analysis/datasets";
 import { getTheme, renderChart, type ThemeName } from "../charts";
-import type { ChartKey } from "./data";
 
 const EXPORT_WIDTH = 1280;
 const EXPORT_HEIGHT = 760;
 
 export interface ExportChartOptions {
   data: Datasets;
-  key: ChartKey;
-  normalized: boolean;
-  hidden: string[];
+  key: keyof Datasets;
   theme: ThemeName;
 }
 
@@ -21,8 +18,6 @@ export async function exportChartPng(
     renderChart(data, key, {
       width: EXPORT_WIDTH,
       height: EXPORT_HEIGHT,
-      normalized: key !== "survival" && options.normalized,
-      hidden: key === "survival" ? [] : options.hidden,
       theme: options.theme,
     }),
   );

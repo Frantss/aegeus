@@ -12,6 +12,8 @@ export interface PageColors {
   muted: string;
   rule: string;
   ruleStrong: string;
+  /** Quiet fill for share bars, segmented controls and hovered rows. */
+  chip: string;
   control: string;
   accent: string;
   accentInk: string;
@@ -58,6 +60,7 @@ const PAPER: Theme = {
     muted: "#5c6864",
     rule: "#d9d1c1",
     ruleStrong: "#c2b8a5",
+    chip: "#efe8da",
     control: "#7a8580",
     accent: "#087f73",
     accentInk: "#06685f",
@@ -104,6 +107,7 @@ const LIGHT: Theme = {
     muted: "#71717a",
     rule: "#e4e4e7",
     ruleStrong: "#d4d4d8",
+    chip: "#f4f4f5",
     control: "#a1a1aa",
     accent: "#2563eb",
     accentInk: "#1d4ed8",
@@ -150,6 +154,7 @@ const DARK: Theme = {
     muted: "#a1a1aa",
     rule: "#27272a",
     ruleStrong: "#3f3f46",
+    chip: "#1f1f23",
     control: "#71717a",
     accent: "#60a5fa",
     accentInk: "#93c5fd",
