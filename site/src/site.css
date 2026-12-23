@@ -7,10 +7,10 @@
   --teal: #85e7cd;
   --muted: #c2d5d8;
   --line: #507286;
-  --serif: Baskerville,'Times New Roman',serif;
-  --margin: clamp(24px,5.5vw,112px);
-  --bar: clamp(68px,10svh,108px);
-  --copy-share: .41;
+  --serif: Baskerville, "Times New Roman", serif;
+  --margin: clamp(24px, 5.5vw, 112px);
+  --bar: clamp(68px, 10svh, 108px);
+  --copy-share: 0.41;
   background: var(--sea);
   color: var(--paper);
   font:
@@ -468,8 +468,8 @@ footer:before {
 }
 @media (max-aspect-ratio: 1/1), (max-width: 720px) and (orientation: portrait) {
   :root {
-    --bar: clamp(54px,8svh,78px);
-    --drawing: min(37svh,80vw,calc(100svh - 440px));
+    --bar: clamp(54px, 8svh, 78px);
+    --drawing: min(37svh, 80vw, calc(100svh - 440px));
   }
   main {
     display: block;
