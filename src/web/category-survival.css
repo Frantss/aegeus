@@ -13,24 +13,6 @@
   font-size: 0.85rem;
   line-height: 1.5;
 }
-.category-survival-readout {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  min-height: 3rem;
-  align-items: center;
-  font-size: 0.85rem;
-}
-.category-survival-readout span {
-  overflow-wrap: anywhere;
-}
-.category-survival-readout i {
-  display: inline-block;
-  width: 0.65rem;
-  height: 0.65rem;
-  margin-right: 0.35rem;
-  border-radius: 50%;
-}
 .category-survival-chart {
   display: block;
   width: 100%;

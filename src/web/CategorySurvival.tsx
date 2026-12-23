@@ -15,11 +15,17 @@ import {
   categoryCurves,
   chartMaximum,
   commonAge,
-  curveAt,
   firstCrossing,
   sampleAt,
   stepPoints,
 } from "./category-survival";
+import {
+  ChartCursor,
+  ChartDot,
+  ChartReadout,
+  useChartHover,
+  type ReadoutContent,
+} from "./chart-hover";
 import { useElementWidth } from "./components";
 import "./category-survival.css";
 
@@ -38,7 +44,6 @@ export function CategorySurvival(props: {
   const plotRight = () => Math.max(100, width() - 30);
   const [kind, setKind] = createSignal<CategoryKind | null>(null);
   const [choices, setChoices] = createSignal<[string, string] | null>(null);
-  const [cursor, setCursor] = createSignal<number | null>(null);
   const group = createMemo(
     () =>
       props.origins.find((item) => item.kind === kind()) ?? props.origins[0],
@@ -75,12 +80,6 @@ export function CategorySurvival(props: {
       Math.max(0, index) % theme().chart.categorical.length
     ]!;
   };
-  const age = () => {
-    const bounds = range();
-    return bounds
-      ? Math.min(bounds[1], Math.max(bounds[0], cursor() ?? bounds[1]))
-      : 0;
-  };
   const x = (years: number) => {
     const bounds = range()!;
     return (
@@ -96,19 +95,60 @@ export function CategorySurvival(props: {
       .map((point) => `${x(point.years)},${y(point.percent)}`)
       .join(" ");
   };
-  const setAgeFromPointer = (
-    event: PointerEvent & { currentTarget: SVGSVGElement },
-  ) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const bounds = range();
-    if (!bounds || rect.width === 0) return;
-    const fraction =
-      (((event.clientX - rect.left) / rect.width) * width() - 50) /
-      (plotRight() - 50);
-    setCursor(
-      bounds[0] + Math.max(0, Math.min(1, fraction)) * (bounds[1] - bounds[0]),
-    );
+  const clampAge = (years: number) => {
+    const bounds = range()!;
+    return Math.min(bounds[1], Math.max(bounds[0], years));
   };
+  const hover = useChartHover<number>({
+    pick: (pointer) => {
+      const bounds = range();
+      if (!bounds) return null;
+      const fraction = (pointer - 50) / Math.max(1, plotRight() - 50);
+      return clampAge(
+        bounds[0] +
+          Math.max(0, Math.min(1, fraction)) * (bounds[1] - bounds[0]),
+      );
+    },
+    step: (current, key) => {
+      const bounds = range();
+      if (!bounds) return undefined;
+      const now = current ?? bounds[0];
+      const moves: Record<string, number> = {
+        ArrowRight: now + 1 / 12,
+        ArrowUp: now + 1 / 12,
+        ArrowLeft: now - 1 / 12,
+        ArrowDown: now - 1 / 12,
+        PageUp: now + 1,
+        PageDown: now - 1,
+        Home: bounds[0],
+        End: bounds[1],
+      };
+      return key in moves ? clampAge(moves[key]!) : undefined;
+    },
+    start: () => range()?.[0] ?? null,
+  });
+  const readings = createMemo(() => {
+    const years = hover.active();
+    if (years === null || !range()) return [];
+    return selected().flatMap((item) => {
+      const sample = sampleAt(item.points, years);
+      return sample === null ? [] : [{ item, sample }];
+    });
+  });
+  const readout = createMemo((): ReadoutContent | null => {
+    const years = hover.active();
+    if (years === null || readings().length === 0) return null;
+    return {
+      title: `After ${formatDuration(years)}`,
+      rows: readings().map(({ item, sample }) => ({
+        label: item.label,
+        value: `${sample.percent.toFixed(1)}% · ${formatDuration(sample.years)}`,
+        color: color(item.label),
+      })),
+      x: x(years),
+      y: Math.min(...readings().map(({ sample }) => y(sample.percent))),
+    };
+  });
   const choose = (index: number, value: string) => {
     const current: [string, string] = [
       selected()[0]?.label ?? "",
@@ -117,7 +157,7 @@ export function CategorySurvival(props: {
     if (current[1 - index] === value) current[1 - index] = current[index]!;
     current[index] = value;
     setChoices(current);
-    setCursor(null);
+    hover.show(null);
   };
 
   return (
@@ -134,7 +174,7 @@ export function CategorySurvival(props: {
             onChange={(event) => {
               setKind(event.currentTarget.value as CategoryKind);
               setChoices(null);
-              setCursor(null);
+              hover.show(null);
             }}
           >
             <For each={props.origins}>
@@ -181,108 +221,88 @@ export function CategorySurvival(props: {
       >
         {(bounds) => (
           <>
-            <div class="category-survival-readout" aria-live="polite">
-              <strong>After {formatDuration(age())}</strong>
-              <For each={selected()}>
-                {(item) => (
-                  <span>
-                    <i
-                      style={{ background: color(item.label) }}
-                      aria-hidden="true"
-                    />
-                    {item.label}: {curveAt(item.points, age())?.toFixed(1)}% at{" "}
-                    {formatDuration(sampleAt(item.points, age())!.years)}
-                  </span>
-                )}
-              </For>
-            </div>
-            <svg
-              class="category-survival-chart chart-plot"
-              viewBox={`0 0 ${width()} 300`}
-              role="slider"
+            <div
+              class="chart-host"
+              ref={hover.host}
               tabindex="0"
-              aria-label="Elapsed age, use arrow keys to move by one month"
-              aria-valuemin={bounds()[0]}
-              aria-valuemax={bounds()[1]}
-              aria-valuenow={age()}
-              aria-valuetext={formatDuration(age())}
-              onPointerMove={setAgeFromPointer}
-              onPointerDown={setAgeFromPointer}
-              onKeyDown={(event) => {
-                let next = age();
-                if (event.key === "ArrowRight" || event.key === "ArrowUp")
-                  next += 1 / 12;
-                else if (event.key === "ArrowLeft" || event.key === "ArrowDown")
-                  next -= 1 / 12;
-                else if (event.key === "Home") next = bounds()[0];
-                else if (event.key === "End") next = bounds()[1];
-                else return;
-                event.preventDefault();
-                setCursor(Math.max(bounds()[0], Math.min(bounds()[1], next)));
-              }}
+              aria-label="Share still present by age. Left and right arrow keys move by a month."
+              onPointerMove={hover.handlers.onPointerMove}
+              onPointerDown={hover.handlers.onPointerDown}
+              onPointerLeave={hover.handlers.onPointerLeave}
+              onKeyDown={hover.handlers.onKeyDown}
+              onFocusIn={hover.handlers.onFocusIn}
+              onFocusOut={hover.handlers.onFocusOut}
             >
-              <For each={[0, 0.25, 0.5, 0.75, 1]}>
-                {(tick) => (
-                  <g>
-                    <line
-                      x1="50"
-                      x2={plotRight()}
-                      y1={y(tick * maximum())}
-                      y2={y(tick * maximum())}
-                      stroke={theme().chart.grid}
-                    />
-                    <text
-                      x="42"
-                      y={y(tick * maximum()) + 4}
-                      text-anchor="end"
-                      fill={theme().chart.bodyInk}
-                    >
-                      {Math.round(tick * maximum())}%
-                    </text>
-                  </g>
-                )}
-              </For>
-              <For each={selected()}>
-                {(item) => (
-                  <polyline
-                    points={path(item.points)}
-                    fill="none"
-                    stroke={color(item.label)}
-                    stroke-width="2"
-                    stroke-linejoin="round"
-                  />
-                )}
-              </For>
-              <line
-                x1={x(age())}
-                x2={x(age())}
-                y1="25"
-                y2="265"
-                stroke={theme().chart.bodyInk}
-                stroke-dasharray="3 4"
-              />
-              <For each={selected()}>
-                {(item) => (
-                  <circle
-                    cx={x(age())}
-                    cy={y(curveAt(item.points, age())!)}
-                    r="4"
-                    fill={color(item.label)}
-                  />
-                )}
-              </For>
-              <text x="50" y="290" fill={theme().chart.bodyInk}>
-                {formatDuration(bounds()[0])}
-              </text>
-              <text
-                x={plotRight()}
-                y="290"
-                text-anchor="end"
-                fill={theme().chart.bodyInk}
+              <svg
+                class="category-survival-chart chart-plot"
+                viewBox={`0 0 ${width()} 300`}
+                aria-hidden="true"
               >
-                {formatDuration(bounds()[1])}
-              </text>
-            </svg>
+                <For each={[0, 0.25, 0.5, 0.75, 1]}>
+                  {(tick) => (
+                    <g>
+                      <line
+                        x1="50"
+                        x2={plotRight()}
+                        y1={y(tick * maximum())}
+                        y2={y(tick * maximum())}
+                        stroke={theme().chart.grid}
+                      />
+                      <text
+                        x="42"
+                        y={y(tick * maximum()) + 4}
+                        text-anchor="end"
+                        fill={theme().chart.bodyInk}
+                      >
+                        {Math.round(tick * maximum())}%
+                      </text>
+                    </g>
+                  )}
+                </For>
+                <For each={selected()}>
+                  {(item) => (
+                    <polyline
+                      points={path(item.points)}
+                      fill="none"
+                      stroke={color(item.label)}
+                      stroke-width="2"
+                      stroke-linejoin="round"
+                    />
+                  )}
+                </For>
+                <text x="50" y="290" fill={theme().chart.bodyInk}>
+                  {formatDuration(bounds()[0])}
+                </text>
+                <text
+                  x={plotRight()}
+                  y="290"
+                  text-anchor="end"
+                  fill={theme().chart.bodyInk}
+                >
+                  {formatDuration(bounds()[1])}
+                </text>
+              </svg>
+              <Show when={readout()}>
+                {(content) => (
+                  <ChartCursor x={content().x} top={25} bottom={265} />
+                )}
+              </Show>
+              <For each={readings()}>
+                {({ item, sample }) => (
+                  <ChartDot
+                    x={hover.active() === null ? 0 : x(hover.active()!)}
+                    y={y(sample.percent)}
+                    color={color(item.label)}
+                  />
+                )}
+              </For>
+              <ChartReadout
+                content={readout()}
+                width={width()}
+                height={300}
+                announce={hover.fromKeyboard()}
+              />
+            </div>
             <div class="category-survival-details">
               <For each={selected()}>
                 {(item) => (
