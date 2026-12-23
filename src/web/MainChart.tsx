@@ -20,6 +20,11 @@ import {
   totalLinesAt,
 } from "./overview";
 
+/** Chart height for a host width, shared so every overview chart is the same size. */
+export function chartHeight(width: number): number {
+  return width < 480 ? 260 : width < 720 ? 300 : 340;
+}
+
 interface TimeChartProps {
   /** What the chart draws. */
   data: Datasets;
@@ -43,7 +48,7 @@ export function TimeChart(props: TimeChartProps) {
   const [width, measure] = useElementWidth(880);
   const [hover, setHover] = createSignal<number | null>(null);
   const last = () => props.stamps.length - 1;
-  const height = () => (width() < 480 ? 260 : width() < 720 ? 300 : 340);
+  const height = () => chartHeight(width());
   const options = createMemo((): ChartOptions => ({
     width: width(),
     height: height(),

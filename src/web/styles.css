@@ -920,18 +920,8 @@ main:focus {
   text-align: right;
 }
 
-.survival-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 17rem;
-  gap: 2rem;
-  align-items: start;
-}
-
-.survival-plot {
-  position: relative;
-}
-
 .half-dot {
+  pointer-events: none;
   position: absolute;
   width: 10px;
   height: 10px;
@@ -942,6 +932,7 @@ main:focus {
 }
 
 .half-label {
+  pointer-events: none;
   position: absolute;
   margin: -1.6rem 0 0 0.75rem;
   color: var(--ink);
@@ -951,28 +942,40 @@ main:focus {
 }
 
 .survival-stats {
-  margin: 0.5rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 1.5rem;
+  margin: 0.75rem 0 0;
   font-size: 0.875rem;
 }
 
 .survival-stat {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--rule);
+  gap: 0.5rem;
 }
 
 .survival-stat dt {
-  color: var(--ink-soft);
+  color: var(--muted);
 }
 
 .survival-stat dd {
   margin: 0;
   color: var(--ink);
-  font-weight: 550;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.cursor-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 0 0 2px var(--accent);
+  pointer-events: none;
 }
 
 .report-footer {
@@ -1098,11 +1101,6 @@ main:focus {
 }
 
 @media (max-width: 760px) {
-  .survival-body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-  }
-
   .dash-head {
     align-items: flex-start;
   }

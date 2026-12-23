@@ -226,6 +226,26 @@ export function survivalAt(
   return curve.find((point) => point.years >= years)?.percent ?? null;
 }
 
+/**
+ * The share still present after `years`, read off the curve between its
+ * points, or null outside the curve.
+ */
+export function survivalPercentAt(
+  curve: readonly SurvivalPoint[],
+  years: number,
+): number | null {
+  const first = curve[0];
+  const last = curve[curve.length - 1];
+  if (first === undefined || last === undefined) return null;
+  if (years < first.years || years > last.years) return null;
+  const after = curve.findIndex((point) => point.years >= years);
+  const right = curve[after]!;
+  const left = curve[after - 1];
+  if (left === undefined || right.years === left.years) return right.percent;
+  const fraction = (years - left.years) / (right.years - left.years);
+  return left.percent + (right.percent - left.percent) * fraction;
+}
+
 export { halfLife };
 
 export interface BreakdownRow {

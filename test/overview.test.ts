@@ -18,6 +18,7 @@ import {
   snapshotForKey,
   snapshotTimes,
   survivalAt,
+  survivalPercentAt,
   timeFraction,
   topRows,
   totalLinesAt,
@@ -249,4 +250,19 @@ test("snapshotForKey steps, jumps and stays inside the history", () => {
   expect(snapshotForKey("ArrowRight", 99, 99)).toBe(99);
   expect(snapshotForKey("PageUp", 0, 3)).toBe(1);
   expect(snapshotForKey("Enter", 3, 99)).toBeNull();
+});
+
+test("survivalPercentAt interpolates between curve points", () => {
+  const curve = [
+    { years: 0, percent: 100 },
+    { years: 1, percent: 50 },
+    { years: 3, percent: 30 },
+  ];
+  expect(survivalPercentAt(curve, 0)).toBe(100);
+  expect(survivalPercentAt(curve, 0.5)).toBe(75);
+  expect(survivalPercentAt(curve, 2)).toBe(40);
+  expect(survivalPercentAt(curve, 3)).toBe(30);
+  expect(survivalPercentAt(curve, 3.5)).toBeNull();
+  expect(survivalPercentAt(curve, -1)).toBeNull();
+  expect(survivalPercentAt([], 1)).toBeNull();
 });
