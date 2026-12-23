@@ -1,9 +1,10 @@
 /** @jsxImportSource @solidjs/web */
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
 import {
   chartPlotArea,
   chartSeries,
+  chartValueMax,
   getTheme,
   renderChart,
   type ChartOptions,
@@ -11,6 +12,13 @@ import {
   type ThemeName,
   type ContributorColorScale,
 } from "../charts";
+import {
+  ChartCursor,
+  ChartDot,
+  ChartReadout,
+  useChartHover,
+  type ReadoutContent,
+} from "./chart-hover";
 import { useElementWidth } from "./components";
 import { formatCount, formatDate } from "./data";
 import {
@@ -25,6 +33,8 @@ import {
 export function chartHeight(width: number): number {
   return width < 480 ? 260 : width < 720 ? 300 : 340;
 }
+
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
 interface TimeChartProps {
   /** What the chart draws. */
@@ -48,7 +58,6 @@ interface TimeChartProps {
 /** A chart over snapshot time with a hover readout, snapshot markers and a time strip. */
 export function TimeChart(props: TimeChartProps) {
   const [width, measure] = useElementWidth(880);
-  const [hover, setHover] = createSignal<number | null>(null);
   const last = () => props.stamps.length - 1;
   const height = () => chartHeight(width());
   const options = createMemo((): ChartOptions => ({
@@ -70,136 +79,138 @@ export function TimeChart(props: TimeChartProps) {
   const area = createMemo(() =>
     chartPlotArea(props.data, props.dataKey, options()),
   );
+  const valueMax = createMemo(() =>
+    chartValueMax(props.data, props.dataKey, options()),
+  );
   const markup = createMemo(() =>
     renderChart(props.data, props.dataKey, options()),
   );
 
-  const xPercent = (index: number) => {
+  const xAt = (fraction: number) =>
+    area().plotLeft + fraction * (area().plotRight - area().plotLeft);
+  const yAt = (value: number) => {
+    const top = valueMax();
     const plot = area();
-    const x =
-      plot.plotLeft +
-      timeFraction(props.times, index) * (plot.plotRight - plot.plotLeft);
-    return (x / width()) * 100;
+    if (top === null || top <= 0) return plot.plotBottom;
+    return plot.plotBottom - (value / top) * (plot.plotBottom - plot.plotTop);
   };
-  const markerBox = () => ({
-    top: `${(area().plotTop / height()) * 100}%`,
-    bottom: `${((height() - area().plotBottom) / height()) * 100}%`,
+
+  const hover = useChartHover<number>({
+    pick: (x) =>
+      props.stamps.length === 0
+        ? null
+        : indexAtFraction(
+            props.times,
+            clamp01(
+              (x - area().plotLeft) /
+                Math.max(1, area().plotRight - area().plotLeft),
+            ),
+          ),
+    step: (_current, key) => {
+      const next = snapshotForKey(key, props.selected, last());
+      if (next === null) return undefined;
+      props.onSelect(next);
+      return next;
+    },
+    start: () => (props.stamps.length === 0 ? null : props.selected),
   });
 
-  const readout = createMemo(() => {
-    const index = hover();
-    if (index === null) return null;
+  const readout = createMemo((): ReadoutContent | null => {
+    const index = hover.active();
+    if (index === null || index > last()) return null;
     const entries = series().map((entry) => ({
       label: shortLabel(props.dataKey, entry.label),
       color: entry.color,
-      value: entry.values[index] ?? 0,
+      amount: entry.values[index] ?? 0,
     }));
-    const total = entries.reduce((sum, row) => sum + row.value, 0);
+    const total = entries.reduce((sum, row) => sum + row.amount, 0);
+    const normalized = props.normalized === true;
     const rows = entries
-      .filter((row) => row.value > 0)
+      .filter((row) => row.amount > 0)
       .map((row) => ({
-        ...row,
-        text:
-          props.normalized === true && total > 0
-            ? `${Math.round((row.value / total) * 100)}%`
-            : formatCount(row.value),
+        label: row.label,
+        color: row.color,
+        amount: row.amount,
+        value:
+          normalized && total > 0
+            ? `${((row.amount / total) * 100).toFixed(1)}%`
+            : formatCount(row.amount),
       }));
     if (props.dataKey === "cohorts") rows.reverse();
-    else rows.sort((left, right) => right.value - left.value);
+    else rows.sort((left, right) => right.amount - left.amount);
     return {
-      date: formatDate(props.stamps[index]),
-      rows,
-      total: entries.length > 1 && props.normalized !== true ? total : null,
-      left: xPercent(index),
+      title: formatDate(props.stamps[index]),
+      rows: [
+        ...rows.map(({ label, color, value }) => ({ label, color, value })),
+        ...(entries.length > 1 && !normalized
+          ? [{ label: "Total", value: formatCount(total), total: true }]
+          : []),
+      ],
+      x: xAt(timeFraction(props.times, index)),
+      y: yAt(normalized ? (total > 0 ? 100 : 0) : total),
     };
   });
 
-  function indexAt(clientX: number, element: HTMLElement): number {
-    const rect = element.getBoundingClientRect();
-    const scale = rect.width > 0 ? width() / rect.width : 1;
-    const x = (clientX - rect.left) * scale;
-    const plot = area();
-    const fraction =
-      (x - plot.plotLeft) / Math.max(1, plot.plotRight - plot.plotLeft);
-    return indexAtFraction(props.times, Math.min(1, Math.max(0, fraction)));
-  }
-
-  function onKeyDown(event: KeyboardEvent) {
-    const next = snapshotForKey(event.key, props.selected, last());
-    if (next === null) return;
-    event.preventDefault();
-    setHover(null);
-    props.onSelect(next);
-  }
+  const marker = (fraction: number) => ({
+    left: `${xAt(fraction)}px`,
+    top: `${area().plotTop}px`,
+    height: `${area().plotBottom - area().plotTop}px`,
+  });
 
   return (
     <>
       <div
         class="chart-host"
-        ref={measure}
+        ref={(element) => {
+          measure(element);
+          hover.host(element);
+        }}
         style={{ height: `${height()}px` }}
         tabindex="0"
         aria-label={`${props.label}. Left and right arrow keys move the selected snapshot.`}
         aria-describedby="chart-selection"
-        onPointerMove={(event) =>
-          setHover(indexAt(event.clientX, event.currentTarget))
-        }
-        onPointerLeave={() => setHover(null)}
-        onClick={(event) => {
-          setHover(null);
-          props.onSelect(indexAt(event.clientX, event.currentTarget));
+        onPointerMove={hover.handlers.onPointerMove}
+        onPointerDown={hover.handlers.onPointerDown}
+        onPointerLeave={hover.handlers.onPointerLeave}
+        onKeyDown={hover.handlers.onKeyDown}
+        onFocusIn={hover.handlers.onFocusIn}
+        onFocusOut={hover.handlers.onFocusOut}
+        onClick={() => {
+          const index = hover.active();
+          if (index !== null) props.onSelect(index);
         }}
-        onKeyDown={onKeyDown}
       >
         <div class="chart-svg" innerHTML={markup()} />
         <Show when={props.compare !== props.selected}>
           <span
             class="marker marker-compare"
-            style={{ left: `${xPercent(props.compare)}%`, ...markerBox() }}
+            style={marker(timeFraction(props.times, props.compare))}
             aria-hidden="true"
           />
         </Show>
         <span
           class="marker marker-selected"
-          style={{ left: `${xPercent(props.selected)}%`, ...markerBox() }}
+          style={marker(timeFraction(props.times, props.selected))}
           aria-hidden="true"
         />
         <Show when={readout()}>
-          {(box) => (
+          {(content) => (
             <>
-              <span
-                class="marker marker-hover"
-                style={{ left: `${box().left}%`, ...markerBox() }}
-                aria-hidden="true"
+              <ChartCursor
+                x={content().x}
+                top={area().plotTop}
+                bottom={area().plotBottom}
               />
-              <div
-                class="readout"
-                data-side={box().left > 50 ? "left" : "right"}
-                style={{ left: `${box().left}%`, top: markerBox().top }}
-                aria-hidden="true"
-              >
-                <p class="readout-date">{box().date}</p>
-                <For each={box().rows}>
-                  {(row) => (
-                    <p class="readout-row">
-                      <span class="swatch" style={{ background: row.color }} />
-                      <span class="readout-label">{row.label}</span>
-                      <span class="readout-value">{row.text}</span>
-                    </p>
-                  )}
-                </For>
-                <Show when={box().total}>
-                  {(total) => (
-                    <p class="readout-row readout-total">
-                      <span class="readout-label">Total</span>
-                      <span class="readout-value">{formatCount(total())}</span>
-                    </p>
-                  )}
-                </Show>
-              </div>
+              <ChartDot x={content().x} y={content().y} />
             </>
           )}
         </Show>
+        <ChartReadout
+          content={readout()}
+          width={width()}
+          height={height()}
+          announce={hover.fromKeyboard()}
+        />
       </div>
       <Show when={series().length > 1}>
         <ul class="legend-row" aria-label="Series">
@@ -242,14 +253,17 @@ interface TimeStripProps {
   onCompare: (index: number) => void;
 }
 
+const STRIP_HEIGHT = 32;
+
 /**
  * Total lines per snapshot with two handles: the comparison and the selected
  * snapshot. Snapshots sit at their time, like on the chart above.
  */
 function TimeStrip(props: TimeStripProps) {
-  let track: HTMLDivElement | undefined;
+  const [trackWidth, measureTrack] = useElementWidth(800);
   const last = () => Math.max(0, props.stamps.length - 1);
   const at = (index: number) => timeFraction(props.times, index) * 100;
+  const selectedAt = () => at(props.selected);
   const path = createMemo(() => {
     const count = props.stamps.length;
     if (count === 0) return "";
@@ -267,17 +281,38 @@ function TimeStrip(props: TimeStripProps) {
       .join(" ");
   });
 
+  const indexAtX = (x: number) =>
+    indexAtFraction(props.times, clamp01(x / Math.max(1, trackWidth())));
+  const hover = useChartHover<number>({
+    pick: (x) => (props.stamps.length === 0 ? null : indexAtX(x)),
+  });
+  let track: HTMLDivElement | undefined;
+
   function indexAt(clientX: number): number {
     const rect = track?.getBoundingClientRect();
     if (rect === undefined || rect.width <= 0) return props.selected;
-    const fraction = (clientX - rect.left) / rect.width;
-    return indexAtFraction(props.times, Math.min(1, Math.max(0, fraction)));
+    return indexAtX(clientX - rect.left);
   }
+
+  const readout = createMemo((): ReadoutContent | null => {
+    const index = hover.active();
+    if (index === null || index > last()) return null;
+    return {
+      title: formatDate(props.stamps[index]),
+      rows: [
+        { label: "Lines", value: formatCount(totalLinesAt(props.data, index)) },
+      ],
+      x: (at(index) / 100) * trackWidth(),
+      y: 0,
+      placement: "above",
+    };
+  });
 
   const handle = (
     kind: "compare" | "selected",
     label: string,
     value: () => number,
+    left: () => number,
     move: (index: number) => void,
   ) => (
     <div
@@ -290,12 +325,17 @@ function TimeStrip(props: TimeStripProps) {
       aria-valuenow={value()}
       aria-valuetext={formatDate(props.stamps[value()])}
       aria-disabled={last() === 0 ? "true" : undefined}
-      style={{ left: `${at(value())}%` }}
+      style={{ left: `${left()}%` }}
+      onFocus={(event) => {
+        if (event.currentTarget.matches(":focus-visible"))
+          hover.show(value(), true);
+      }}
       onKeyDown={(event) => {
         const next = snapshotForKey(event.key, value(), last());
         if (next === null) return;
         event.preventDefault();
         move(next);
+        hover.show(next, true);
       }}
       onPointerDown={(event) => {
         if (last() === 0) return;
@@ -303,6 +343,7 @@ function TimeStrip(props: TimeStripProps) {
         event.stopPropagation();
         event.currentTarget.focus();
         event.currentTarget.setPointerCapture(event.pointerId);
+        hover.show(value());
       }}
       onPointerMove={(event) => {
         if (event.currentTarget.hasPointerCapture(event.pointerId))
@@ -325,8 +366,18 @@ function TimeStrip(props: TimeStripProps) {
       </p>
       <div
         class="strip-track"
-        ref={(element) => (track = element)}
+        ref={(element) => {
+          track = element;
+          measureTrack(element);
+          hover.host(element);
+        }}
+        onPointerMove={hover.handlers.onPointerMove}
+        onPointerLeave={hover.handlers.onPointerLeave}
+        onKeyDown={hover.handlers.onKeyDown}
+        onFocusIn={hover.handlers.onFocusIn}
+        onFocusOut={hover.handlers.onFocusOut}
         onPointerDown={(event) => {
+          hover.handlers.onPointerDown(event);
           if (last() > 0) props.onSelect(indexAt(event.clientX));
         }}
       >
@@ -340,24 +391,37 @@ function TimeStrip(props: TimeStripProps) {
             class="strip-band"
             x={at(props.compare) * 10}
             y="0"
-            width={Math.max(0, (at(props.selected) - at(props.compare)) * 10)}
+            width={Math.max(0, (selectedAt() - at(props.compare)) * 10)}
             height="100"
           />
           <path class="strip-area" d={`${path()} L1000 100 L0 100 Z`} />
           <path class="strip-line" d={path()} />
         </svg>
+        <Show when={readout()}>
+          {(content) => (
+            <ChartCursor x={content().x} top={0} bottom={STRIP_HEIGHT} />
+          )}
+        </Show>
         {handle(
           "compare",
           "Comparison snapshot",
           () => props.compare,
+          () => at(props.compare),
           props.onCompare,
         )}
         {handle(
           "selected",
           "Selected snapshot",
           () => props.selected,
+          selectedAt,
           props.onSelect,
         )}
+        <ChartReadout
+          content={readout()}
+          width={trackWidth()}
+          height={STRIP_HEIGHT}
+          announce={hover.fromKeyboard()}
+        />
       </div>
     </div>
   );
