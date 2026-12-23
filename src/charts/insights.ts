@@ -20,8 +20,8 @@ const SENTENCES: Record<
 };
 
 /**
- * One sentence about the series at one snapshot: the newest cohort, or the
- * largest series otherwise. Cohorts must be ordered oldest first.
+ * One sentence about the series at one snapshot: the newest cohort with lines
+ * at that snapshot, or the largest series otherwise. Cohorts must be ordered oldest first.
  */
 export function seriesInsight(
   key: SeriesKey,
@@ -35,7 +35,11 @@ export function seriesInsight(
   let pick = 0;
   if (key === "cohorts") {
     pick = series.length - 1;
-    while (pick > 0 && series[pick]!.label === "Other") pick--;
+    while (
+      pick > 0 &&
+      (series[pick]!.label === "Other" || !(values[pick]! > 0))
+    )
+      pick--;
   } else {
     for (let position = 1; position < values.length; position++) {
       if (values[position]! > values[pick]!) pick = position;

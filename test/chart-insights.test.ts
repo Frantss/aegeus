@@ -52,6 +52,20 @@ test("seriesInsight names the newest cohort, skipping Other", () => {
   );
 });
 
+test("seriesInsight skips cohorts that have no lines yet at the snapshot", () => {
+  const series = [
+    { label: "Code added in 2020", values: [60, 50] },
+    { label: "Code added in 2021", values: [40, 30] },
+    { label: "Code added in 2022", values: [0, 20] },
+  ];
+  expect(seriesInsight("cohorts", series, 0, "lines at this snapshot")).toBe(
+    "Code added in 2021 is 40% of lines at this snapshot.",
+  );
+  expect(seriesInsight("cohorts", series, 1)).toBe(
+    "Code added in 2022 is 20% of current lines.",
+  );
+});
+
 test("seriesInsight returns null when the snapshot is empty", () => {
   expect(seriesInsight("dirs", [{ label: "src/", values: [0] }], 0)).toBeNull();
   expect(seriesInsight("dirs", [], 0)).toBeNull();
