@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/solid-router";
 import { onSettled } from "solid-js";
 import { mountVoyage } from "../voyage";
 import { QuickStart } from "../QuickStart";
+import { HistoryChart } from "../HistoryChart";
 export const Route = createFileRoute("/")({ component: Landing });
 
 function GitHubLink() {
@@ -64,67 +65,70 @@ function Landing() {
           </section>
           <section id="origin" data-label="See contributions">
             <div>
-              <small>Code age</small>
               <h2>
                 When was <br />
                 it <em>written?</em>
               </h2>
               <p>
-                Aegeus groups lines by the date of their last change. Follow
-                each group over time to see how much of last year’s work is
-                still in the repository.
+                Each band tracks one year’s code. By late 2023, 398 lines from
+                2022 remained.
               </p>
+              <HistoryChart
+                chart="cohorts"
+                title="Lines by year added"
+                alt="Lines of code from 2016 to 2023, stacked from the oldest year in dark blue to the newest in light blue."
+              />
             </div>
           </section>
-          <section id="attribution" data-label="Find related files">
+          <section id="attribution" data-label="See directories">
             <div>
-              <small>Contributions</small>
               <h2>
                 Whose work <br />
                 <em>remains?</em>
               </h2>
               <p>
-                Group lines by the author Git credits for their last edit. See
-                how each person’s contribution changes as the team rewrites
-                code.
+                Erik Bernhardsson last edited 64% of the surviving lines.
+                Northbadge edited 22%.
               </p>
+              <HistoryChart
+                chart="authors"
+                title="Share by author"
+                alt="Share of lines by author from 2016 to 2023. Erik Bernhardsson’s share falls as other authors contribute."
+              />
             </div>
           </section>
-          <section id="coupling" data-label="See a real example">
+          <section id="directories" data-label="See code survival">
             <div>
-              <small>File changes</small>
               <h2>
-                Which files <br />
-                <em>change together?</em>
+                Where did <br />
+                it <em>grow?</em>
               </h2>
               <p>
-                Find the files you edit most often. Pick one and Aegeus shows
-                which other files tend to appear in the same commits.
+                The Python package grew to 989 lines. Just 60 lines sit outside
+                it.
               </p>
+              <HistoryChart
+                chart="dirs"
+                title="Lines by directory"
+                alt="The git_of_theseus directory accounts for 989 lines, the repository root for 42 and container for 18."
+              />
             </div>
           </section>
           <section id="growth" data-label="Run Aegeus">
             <div>
-              <small>Code survival · src/analysis</small>
               <h2>
-                What survived <br />
-                <em>the rewrite?</em>
+                How long do <br />
+                <em>lines last?</em>
               </h2>
               <p>
-                When we rewrote Aegeus’s analysis engine, 550 of its original
-                628 lines survived. The other 1,234 lines in the new version
-                were added or edited.
+                About 75% of lines survived a year. After just over two years,
+                half were gone.
               </p>
-              <div class="comparison" aria-label="Line counts in src/analysis">
-                <div>
-                  <code>e8aa816</code>628 lines
-                </div>
-                <i></i>
-                <div>
-                  <code>316f8c6</code>1,784 lines
-                </div>
-                <i></i>
-              </div>
+              <HistoryChart
+                chart="survival"
+                title="Line survival"
+                alt="The estimated share of lines remaining falls from 100% to 24% over 7.2 years."
+              />
             </div>
           </section>
           <section id="rebuilt" data-label="Back to the start">
