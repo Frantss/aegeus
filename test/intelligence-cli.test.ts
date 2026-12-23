@@ -4,12 +4,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
-import {
-  INSPECT_INSIGHT_ACTIONS,
-  USAGE,
-  parseCommand,
-  UsageError,
-} from "../src/cli/args";
+import { parse, safeParse } from "@argix/parse";
+import { cli as definition } from "../src/cli/definition";
 import {
   DEFAULT_INTELLIGENCE_CONFIG,
   INSIGHT_IDS,
@@ -33,14 +29,12 @@ const runCli = (args: string[], environment: Record<string, string> = {}) =>
     },
   });
 
-const messageOf = async (argv: string[]): Promise<string> => {
-  try {
-    await parseCommand(argv);
-  } catch (error) {
-    expect(error).toBeInstanceOf(UsageError);
-    return (error as UsageError).message;
-  }
-  throw new Error(`Expected ${JSON.stringify(argv)} to fail`);
+const parseData = async (argv: string[]) =>
+  (await parse(definition, argv)).data;
+const messageOf = async (argv: string[]) => {
+  const result = await safeParse(definition, argv);
+  if (result.success) throw new Error("Accepted " + JSON.stringify(argv));
+  return result.error.issues.map((issue) => issue.message).join("\n");
 };
 
 type Files = Record<string, string>;
@@ -133,14 +127,19 @@ async function withRepository(
   }
 }
 
-test("help documents modules, every insight id, and the new inspect options", () => {
-  expect(USAGE).toContain("aegeus inspect modules");
-  for (const action of INSPECT_INSIGHT_ACTIONS) expect(USAGE).toContain(action);
+test("generated help lists insight actions and their supported options", () => {
+  const { stdout, status } = runCli(["inspect", "--help"]);
+  expect(status).toBe(0);
+  for (const action of ["modules", ...INSIGHT_IDS])
+    expect(stdout).toContain(action);
+  const scope = runCli(["inspect", "unexpected-omissions", "--help"]);
+  expect(scope.status).toBe(0);
+  for (const name of ["--staged", "--worktree", "--base"])
+    expect(scope.stdout).toContain(name);
+  const ownership = runCli(["inspect", "ownership-concentration", "--help"]);
+  expect(ownership.status).toBe(0);
   for (const flag of [
     "--by",
-    "--staged",
-    "--worktree",
-    "--base",
     "--include",
     "--exclude",
     "--all-files",
@@ -158,15 +157,16 @@ test("help documents modules, every insight id, and the new inspect options", ()
     "--min-coupling-delta",
     "--min-omission-confidence",
   ]) {
-    expect(USAGE).toContain(flag);
+    expect(ownership.stdout).toContain(flag);
   }
 });
 
 test("parses modules with defaults and every insight action", async () => {
   expect(INSIGHT_IDS).toHaveLength(12);
-  expect(await parseCommand(["inspect", "modules"])).toEqual({
-    command: "inspect",
-    action: "modules",
+  expect(await parseData(["inspect", "modules"])).toEqual({
+    command: "inspect modules",
+    database: undefined,
+    limit: undefined,
     path: ".",
     ref: "HEAD",
     noCache: false,
@@ -177,9 +177,7 @@ test("parses modules with defaults and every insight action", async () => {
     ignoreWhitespace: false,
     workers: 2,
     allFiles: false,
-    staged: false,
-    worktree: false,
-    config: DEFAULT_INTELLIGENCE_CONFIG,
+    ...DEFAULT_INTELLIGENCE_CONFIG,
   });
 
   for (const action of INSIGHT_IDS) {
@@ -191,18 +189,17 @@ test("parses modules with defaults and every insight action", async () => {
         : scopeAction
           ? ["inspect", action, "repo", "--worktree"]
           : ["inspect", action, "repo"];
-    const command = await parseCommand(argv);
-    expect(command.command).toBe("inspect");
-    if (command.command !== "inspect") throw new Error("unreachable");
-    expect(command.action).toBe(action);
+    const command = await parseData(argv);
+    expect(command.command).toBe(`inspect ${action}`);
     expect(command.path).toBe("repo");
-    if (action === "related-files") expect(command.file).toBe("src/a.ts");
-    if (scopeAction) expect(command.worktree).toBe(true);
+    if (action === "related-files")
+      expect(command).toMatchObject({ file: "src/a.ts" });
+    if (scopeAction) expect(command).toMatchObject({ worktree: true });
   }
 });
 
 test("parses insight filters, grouping, caching, scope, and thresholds", async () => {
-  const command = await parseCommand([
+  const command = await parseData([
     "inspect",
     "ownership-concentration",
     "repo",
@@ -247,9 +244,8 @@ test("parses insight filters, grouping, caching, scope, and thresholds", async (
     "--min-omission-confidence",
     "0.6",
   ]);
-  if (command.command !== "inspect") throw new Error("unreachable");
   expect(command).toMatchObject({
-    action: "ownership-concentration",
+    command: "inspect ownership-concentration",
     path: "repo",
     ref: "main",
     limit: 5,
@@ -263,8 +259,7 @@ test("parses insight filters, grouping, caching, scope, and thresholds", async (
     by: "module",
     database: "cache.db",
     noCache: false,
-  });
-  expect(command.config).toEqual({
+
     ownerThreshold: 0.9,
     minLines: 10,
     inactivityWindowMs: 30 * 86_400_000,
@@ -278,7 +273,7 @@ test("parses insight filters, grouping, caching, scope, and thresholds", async (
     minOmissionConfidence: 0.6,
   });
 
-  const scoped = await parseCommand([
+  const scoped = await parseData([
     "inspect",
     "unexpected-omissions",
     "repo",
@@ -287,7 +282,8 @@ test("parses insight filters, grouping, caching, scope, and thresholds", async (
     "--ref",
     "feature",
   ]);
-  if (scoped.command !== "inspect") throw new Error("unreachable");
+  if (scoped.command !== "inspect unexpected-omissions")
+    throw new Error("unreachable");
   expect(scoped.base).toBe("main");
   expect(scoped.ref).toBe("feature");
   expect(scoped.staged).toBe(false);
@@ -297,13 +293,13 @@ test("parses insight filters, grouping, caching, scope, and thresholds", async (
 test("rejects invalid insight options and validates --by, scope, and thresholds", async () => {
   expect(
     await messageOf(["inspect", "active-hotspots", "--by", "module"]),
-  ).toContain("is not valid for the inspect active-hotspots action");
+  ).toContain("--by");
   expect(await messageOf(["inspect", "modules", "--staged"])).toContain(
-    "is not valid for the inspect modules action",
+    "--staged",
   );
   expect(
     await messageOf(["inspect", "unexpected-omissions", "--by", "module"]),
-  ).toContain("is not valid for the inspect unexpected-omissions action");
+  ).toContain("--by");
   expect(
     await messageOf(["inspect", "unexpected-omissions", "repo"]),
   ).toContain("needs a scope");
@@ -357,16 +353,14 @@ test("rejects invalid insight options and validates --by, scope, and thresholds"
 
   expect(
     await messageOf(["inspect", "hotspots", "--include", "src"]),
-  ).toContain("is not valid for the inspect hotspots action");
+  ).toContain("--include");
   expect(
     await messageOf(["inspect", "coupling", "a.ts", "--worktree"]),
-  ).toContain("is not valid for the inspect coupling action");
+  ).toContain("--worktree");
   expect(await messageOf(["inspect", "modules", "--output", "out"])).toContain(
-    "is not valid for the inspect command",
+    "--output",
   );
-  expect(await messageOf(["analyze", "--by", "module"])).toContain(
-    "is not valid for the analyze command",
-  );
+  expect(await messageOf(["analyze", "--by", "module"])).toContain("--by");
 });
 
 test("modules prints grouped names with full file lists and JSON without email leaks", async () => {
@@ -665,7 +659,7 @@ test("email-like file paths and @ author names are preserved without leaking ema
   });
 }, 30000);
 
-test("legacy inspect hotspots and coupling keep their text and JSON shape", async () => {
+test("inspect hotspots and coupling print text and JSON", async () => {
   await withRepository(async ({ path }) => {
     const hotspots = runCli(["inspect", "hotspots", path, "--json"]);
     expect(hotspots.status).toBe(0);

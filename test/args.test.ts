@@ -1,57 +1,138 @@
 import { expect, test } from "bun:test";
-import type { StandardSchemaV1 } from "@standard-schema/spec";
-import {
-  parseCommand,
-  UsageError,
-  validate,
-  type AnalyzeCommand,
-  type InspectCommand,
-  type ReportCommand,
-  type ServeCommand,
-} from "../src/cli/args";
+import { parse, parseRequest, safeParse } from "@argix/parse";
+import { THEME_PREFERENCES } from "../src/charts/themes";
+import { cli, type Parsed } from "../src/cli/definition";
+import { resolveReportOptions } from "../src/cli/report-options";
+import { DEFAULT_INTELLIGENCE_CONFIG } from "../src/insights/contracts";
 
-const messageOf = async (argv: string[]): Promise<string> => {
-  try {
-    await parseCommand(argv);
-  } catch (error) {
-    expect(error).toBeInstanceOf(UsageError);
-    return (error as UsageError).message;
+type Command<Name extends Parsed["command"]> = Extract<
+  Parsed,
+  { command: Name }
+>;
+
+const parsed = async (argv: string[]): Promise<Parsed> =>
+  (await parse(cli, argv)).data;
+
+const issuesOf = async (argv: string[]) => {
+  const result = await safeParse(cli, argv);
+  if (result.success) {
+    throw new Error(`Expected ${JSON.stringify(argv)} to fail`);
   }
-  throw new Error(`Expected ${JSON.stringify(argv)} to fail`);
+  return result.error.issues;
 };
 
-const analyze = (
-  overrides: Partial<Omit<AnalyzeCommand, "command">> = {},
-): AnalyzeCommand => ({
-  command: "analyze",
-  path: ".",
+const codesOf = async (argv: string[]) =>
+  (await issuesOf(argv)).map((issue) => issue.code);
+
+const messageOf = async (argv: string[]) =>
+  (await issuesOf(argv)).map((issue) => issue.message).join("\n");
+
+const validationPathOf = async (argv: string[]) => {
+  const issue = (await issuesOf(argv)).find(
+    (entry) => entry.code === "validation",
+  );
+  if (!issue) {
+    throw new Error(`Expected a validation issue for ${argv.join(" ")}`);
+  }
+  return issue.path;
+};
+
+const resolveReport = async (argv: string[]) => {
+  const data = await parsed(["report", ...argv]);
+  if (data.command !== "report") throw new Error("Expected report data");
+  return resolveReportOptions(data);
+};
+
+const shared = {
   ref: "HEAD",
-  interval: 604800,
+  quiet: false,
+  database: undefined,
+  noCache: false,
+};
+
+const history = {
+  ...shared,
+  path: ".",
   include: [],
   exclude: [],
   ignoreWhitespace: false,
   workers: 2,
-  quiet: false,
   allFiles: false,
-  noCache: false,
+  interval: 604800,
+};
+
+const analyze = (
+  overrides: Partial<Command<"analyze">> = {},
+): Command<"analyze"> => ({
+  command: "analyze",
+  ...history,
+  output: undefined,
   ...overrides,
 });
 
+const serve = (
+  overrides: Partial<Command<"serve">> = {},
+): Command<"serve"> => ({
+  command: "serve",
+  ...history,
+  theme: "system",
+  port: 7272,
+  open: true,
+  watch: true,
+  ...overrides,
+});
+
+const report = (
+  overrides: Partial<Command<"report">> = {},
+): Command<"report"> => ({
+  command: "report",
+  ...history,
+  theme: "system",
+  output: undefined,
+  format: undefined,
+  chart: undefined,
+  ...overrides,
+});
+
+const hotspots = (
+  overrides: Partial<Command<"inspect hotspots">> = {},
+): Command<"inspect hotspots"> => ({
+  command: "inspect hotspots",
+  ...shared,
+  path: ".",
+  limit: undefined,
+  json: false,
+  ...overrides,
+});
+
+const insight = {
+  ...shared,
+  path: ".",
+  limit: undefined,
+  json: false,
+  include: [],
+  exclude: [],
+  ignoreWhitespace: false,
+  workers: 2,
+  allFiles: false,
+  ...DEFAULT_INTELLIGENCE_CONFIG,
+};
+
 test("uses defaults with no arguments", async () => {
-  expect(await parseCommand([])).toEqual(analyze());
+  expect(await parsed([])).toStrictEqual(analyze());
 });
 
 test("accepts a path shorthand and an explicit analyze command", async () => {
-  expect(await parseCommand(["src"])).toEqual(analyze({ path: "src" }));
-  expect(await parseCommand(["analyze", "src"])).toEqual(
+  expect(await parsed(["src"])).toStrictEqual(analyze({ path: "src" }));
+  expect(await parsed(["analyze", "src"])).toStrictEqual(
     analyze({ path: "src" }),
   );
-  expect(await parseCommand(["analyze"])).toEqual(analyze());
+  expect(await parsed(["analyze"])).toStrictEqual(analyze());
 });
 
 test("parses every long option", async () => {
   expect(
-    await parseCommand([
+    await parsed([
       "analyze",
       "src",
       "--ref",
@@ -72,7 +153,7 @@ test("parses every long option", async () => {
       "--quiet",
       "--all-files",
     ]),
-  ).toEqual(
+  ).toStrictEqual(
     analyze({
       path: "src",
       ref: "main",
@@ -90,20 +171,29 @@ test("parses every long option", async () => {
 
 test("parses short options and equals values", async () => {
   expect(
-    await parseCommand(["-q", "-o", "out.json", "--ref=dev", "--include=src"]),
-  ).toEqual(
+    await parsed(["-q", "-o", "out.json", "--ref=dev", "--include=src"]),
+  ).toStrictEqual(
     analyze({ quiet: true, output: "out.json", ref: "dev", include: ["src"] }),
   );
-  expect(await parseCommand(["-o=out.json"])).toEqual(
-    analyze({ output: "out.json" }),
+});
+
+test("accepts options anywhere around commands", async () => {
+  expect(await parsed(["--port=9000", "serve"])).toStrictEqual(
+    serve({ port: 9000 }),
+  );
+  expect(await parsed(["--quiet", "src", "--ref", "dev"])).toStrictEqual(
+    analyze({ path: "src", quiet: true, ref: "dev" }),
+  );
+  expect(await parsed(["inspect", "--json", "hotspots", "src"])).toStrictEqual(
+    hotspots({ path: "src", json: true }),
   );
 });
 
 test("treats arguments after -- as positionals", async () => {
-  expect(await parseCommand(["--", "-weird"])).toEqual(
+  expect(await parsed(["--", "-weird"])).toStrictEqual(
     analyze({ path: "-weird" }),
   );
-  expect(await parseCommand(["analyze", "--", "--quiet"])).toEqual(
+  expect(await parsed(["analyze", "--", "--quiet"])).toStrictEqual(
     analyze({ path: "--quiet" }),
   );
 });
@@ -120,157 +210,74 @@ test("converts interval units and allows zero", async () => {
     ["1W", 604800],
   ];
   for (const [raw, seconds] of intervals) {
-    expect(await parseCommand(["--interval", raw])).toEqual(
+    expect(await parsed(["--interval", raw])).toStrictEqual(
       analyze({ interval: seconds }),
     );
   }
 });
 
-test("help wins over version and other arguments", async () => {
-  expect(await parseCommand(["--help"])).toEqual({ command: "help" });
-  expect(await parseCommand(["-h"])).toEqual({ command: "help" });
-  expect(await parseCommand(["analyze", "--help"])).toEqual({
-    command: "help",
-  });
-  expect(await parseCommand(["--version", "--help"])).toEqual({
-    command: "help",
-  });
+test("returns generated help requests", async () => {
+  for (const argv of [["--help"], ["-h"], ["analyze", "--help"]]) {
+    expect((await parseRequest(cli, argv)).kind).toBe("help");
+  }
+  const request = await parseRequest(cli, ["serve", "--help"]);
+  expect(request.kind).toBe("help");
+  if (request.kind === "help") expect(request.path).toContain("serve");
 });
 
-test("parses version", async () => {
-  expect(await parseCommand(["--version"])).toEqual({ command: "version" });
-  expect(await parseCommand(["-v"])).toEqual({ command: "version" });
+test("returns version requests for the long name and the v alias", async () => {
+  expect((await parseRequest(cli, ["--version"])).kind).toBe("version");
+  expect((await parseRequest(cli, ["-v"])).kind).toBe("version");
+});
+
+test("returns data requests for ordinary arguments", async () => {
+  const request = await parseRequest(cli, ["src"]);
+  expect(request.kind).toBe("data");
+  if (request.kind === "data") {
+    expect(request.data).toStrictEqual(analyze({ path: "src" }));
+  }
 });
 
 test("rejects invalid intervals", async () => {
   for (const raw of ["1.5", "1x", "-1", "abc", ""]) {
-    expect(await messageOf(["--interval", raw])).toContain(
-      `option '--interval' expects whole seconds`,
-    );
+    expect(await validationPathOf(["--interval", raw])).toEqual(["interval"]);
   }
 });
 
 test("rejects invalid workers", async () => {
-  for (const raw of ["2.5", "abc", "-1"]) {
-    expect(await messageOf(["--workers", raw])).toContain(
-      `option '--workers' expects a whole number`,
-    );
+  for (const raw of ["2.5", "abc", "-1", "0", "65"]) {
+    expect(await validationPathOf(["--workers", raw])).toEqual(["workers"]);
   }
-  expect(await messageOf(["--workers", "0"])).toContain(
-    "workers: must be at least 1",
-  );
-  expect(await messageOf(["--workers", "65"])).toContain(
-    "workers: must be at most 64",
-  );
 });
 
 test("rejects unknown options", async () => {
-  expect(await messageOf(["--nope"])).toContain("unknown option '--nope'");
-  expect(await messageOf(["-z"])).toContain("unknown option '-z'");
+  expect(await codesOf(["--nope"])).toContain("unknown-option");
+  expect(await codesOf(["-z"])).toContain("unknown-option");
 });
 
 test("rejects missing values", async () => {
-  expect(await messageOf(["--ref"])).toContain("option '--ref' needs a value");
-  expect(await messageOf(["-o"])).toContain("option '-o' needs a value");
-  expect(await messageOf(["--interval"])).toContain(
-    "option '--interval' needs a value",
-  );
+  for (const argv of [["--ref"], ["-o"], ["--interval"]]) {
+    expect(await codesOf(argv)).toContain("missing-value");
+  }
 });
 
 test("rejects values on boolean options", async () => {
-  expect(await messageOf(["--quiet=true"])).toContain(
-    "option '--quiet' does not take a value",
-  );
-  expect(await messageOf(["-q=1"])).toContain(
-    "option '-q' does not take a value",
-  );
+  expect(await codesOf(["--quiet=true"])).toContain("unexpected-value");
+  expect(await codesOf(["-q=1"])).toContain("unexpected-value");
 });
 
 test("rejects extra positionals", async () => {
-  expect(await messageOf(["one", "two"])).toContain(
-    "unexpected argument 'two'",
+  expect(await codesOf(["one", "two"])).toContain("unexpected-argument");
+  expect(await codesOf(["analyze", "one", "two"])).toContain(
+    "unexpected-argument",
   );
-  expect(await messageOf(["analyze", "one", "two"])).toContain(
-    "unexpected argument 'two'",
-  );
-});
-
-test("supports async standard schemas", async () => {
-  const asyncSchema: StandardSchemaV1<unknown, string> = {
-    "~standard": {
-      version: 1,
-      vendor: "test",
-      async validate(value) {
-        return typeof value === "string"
-          ? { value }
-          : { issues: [{ message: "expected a string" }] };
-      },
-    },
-  };
-
-  await expect(validate(asyncSchema, "ok")).resolves.toBe("ok");
-  await expect(validate(asyncSchema, 1)).rejects.toThrow("expected a string");
-});
-
-const serve = (
-  overrides: Partial<Omit<ServeCommand, "command">> = {},
-): ServeCommand => ({
-  command: "serve",
-  path: ".",
-  ref: "HEAD",
-  interval: 604800,
-  include: [],
-  exclude: [],
-  ignoreWhitespace: false,
-  workers: 2,
-  quiet: false,
-  allFiles: false,
-  port: 7272,
-  open: true,
-  watch: true,
-  theme: "system",
-  noCache: false,
-  ...overrides,
-});
-
-const report = (
-  overrides: Partial<Omit<ReportCommand, "command">> = {},
-): ReportCommand => ({
-  command: "report",
-  path: ".",
-  ref: "HEAD",
-  interval: 604800,
-  include: [],
-  exclude: [],
-  ignoreWhitespace: false,
-  workers: 2,
-  quiet: false,
-  allFiles: false,
-  output: "aegeus.html",
-  format: "html",
-  theme: "system",
-  noCache: false,
-  ...overrides,
-});
-
-const inspect = (
-  overrides: Partial<Omit<InspectCommand, "command">> = {},
-): InspectCommand => ({
-  command: "inspect",
-  action: "hotspots",
-  path: ".",
-  ref: "HEAD",
-  json: false,
-  quiet: false,
-  noCache: false,
-  ...overrides,
 });
 
 test("uses serve defaults and accepts its options", async () => {
-  expect(await parseCommand(["serve"])).toEqual(serve());
-  expect(await parseCommand(["serve", "src"])).toEqual(serve({ path: "src" }));
+  expect(await parsed(["serve"])).toStrictEqual(serve());
+  expect(await parsed(["serve", "src"])).toStrictEqual(serve({ path: "src" }));
   expect(
-    await parseCommand([
+    await parsed([
       "serve",
       "src",
       "--port",
@@ -282,7 +289,7 @@ test("uses serve defaults and accepts its options", async () => {
       "--workers",
       "4",
     ]),
-  ).toEqual(
+  ).toStrictEqual(
     serve({
       path: "src",
       port: 8080,
@@ -292,122 +299,175 @@ test("uses serve defaults and accepts its options", async () => {
       workers: 4,
     }),
   );
-  expect(await parseCommand(["--port=9000", "serve"])).toEqual(
-    serve({ port: 9000 }),
-  );
-});
-
-test("uses report defaults and infers the HTML format", async () => {
-  expect(await parseCommand(["report"])).toEqual(report());
-  expect(await parseCommand(["report", "src"])).toEqual(
-    report({ path: "src" }),
-  );
-  expect(await parseCommand(["report", "--output", "out.html"])).toEqual(
-    report({ output: "out.html" }),
-  );
-  expect(await parseCommand(["report", "-o", "out.htm"])).toEqual(
-    report({ output: "out.htm" }),
-  );
-  expect(
-    await parseCommand(["report", "--include", "src", "--exclude", "dist"]),
-  ).toEqual(report({ include: ["src"], exclude: ["dist"] }));
-});
-
-test("infers PNG from a .png output and defaults to the cohorts chart", async () => {
-  expect(await parseCommand(["report", "--output", "out.png"])).toEqual(
-    report({ output: "out.png", format: "png", chart: "cohorts" }),
-  );
-  expect(await parseCommand(["report", "--output", "out.PNG"])).toEqual(
-    report({ output: "out.PNG", format: "png", chart: "cohorts" }),
-  );
-  expect(
-    await parseCommand(["report", "--output", "out.png", "--chart", "exts"]),
-  ).toEqual(report({ output: "out.png", format: "png", chart: "exts" }));
-});
-
-test("writes every chart into a directory when no chart is given", async () => {
-  expect(await parseCommand(["report", "--format", "png"])).toEqual(
-    report({ output: "aegeus-charts", format: "png" }),
-  );
-  expect(
-    await parseCommand(["report", "--format", "png", "--chart", "dirs"]),
-  ).toEqual(report({ output: "aegeus-charts", format: "png", chart: "dirs" }));
-  expect(
-    await parseCommand(["report", "--format", "png", "--output", "charts"]),
-  ).toEqual(report({ output: "charts", format: "png" }));
-});
-
-test("rejects options that belong to another command", async () => {
-  expect(await messageOf(["serve", "--output", "out"])).toContain(
-    "option '--output' is not valid for the serve command",
-  );
-  expect(await messageOf(["report", "--port", "80"])).toContain(
-    "option '--port' is not valid for the report command",
-  );
-  expect(await messageOf(["analyze", "--chart", "cohorts"])).toContain(
-    "option '--chart' is not valid for the analyze command",
-  );
-  expect(await messageOf(["analyze", "--format", "png"])).toContain(
-    "option '--format' is not valid for the analyze command",
-  );
 });
 
 test("rejects invalid ports", async () => {
-  for (const raw of ["0", "65536"]) {
-    expect(await messageOf(["serve", "--port", raw])).toContain(
-      raw === "0" ? "port: must be at least 1" : "port: must be at most 65535",
-    );
+  for (const raw of ["0", "65536", "abc"]) {
+    expect(await validationPathOf(["serve", "--port", raw])).toEqual(["port"]);
   }
-  expect(await messageOf(["serve", "--port", "abc"])).toContain(
-    "option '--port' expects a whole number",
+});
+
+test("parses report options without resolving output defaults", async () => {
+  expect(await parsed(["report"])).toStrictEqual(report());
+  expect(await parsed(["report", "src"])).toStrictEqual(
+    report({ path: "src" }),
+  );
+  expect(
+    await parsed([
+      "report",
+      "--include",
+      "src",
+      "--exclude",
+      "dist",
+      "-o",
+      "out.png",
+      "--format",
+      "png",
+      "--chart",
+      "exts",
+    ]),
+  ).toStrictEqual(
+    report({
+      include: ["src"],
+      exclude: ["dist"],
+      output: "out.png",
+      format: "png",
+      chart: "exts",
+    }),
   );
 });
 
+test("resolves report defaults and infers the HTML format", async () => {
+  expect(await resolveReport([])).toEqual({
+    output: "aegeus.html",
+    format: "html",
+  });
+  expect(await resolveReport(["--output", "out.html"])).toEqual({
+    output: "out.html",
+    format: "html",
+  });
+  expect(await resolveReport(["-o", "out.htm"])).toEqual({
+    output: "out.htm",
+    format: "html",
+  });
+});
+
+test("infers PNG from a .png output and defaults to the cohorts chart", async () => {
+  expect(await resolveReport(["--output", "out.png"])).toEqual({
+    output: "out.png",
+    format: "png",
+    chart: "cohorts",
+  });
+  expect(await resolveReport(["--output", "out.PNG"])).toEqual({
+    output: "out.PNG",
+    format: "png",
+    chart: "cohorts",
+  });
+  expect(
+    await resolveReport(["--output", "out.png", "--chart", "exts"]),
+  ).toEqual({ output: "out.png", format: "png", chart: "exts" });
+});
+
+test("writes every chart into a directory when no chart is given", async () => {
+  expect(await resolveReport(["--format", "png"])).toEqual({
+    output: "aegeus-charts",
+    format: "png",
+  });
+  expect(await resolveReport(["--format", "png", "--chart", "dirs"])).toEqual({
+    output: "aegeus-charts",
+    format: "png",
+    chart: "dirs",
+  });
+  expect(
+    await resolveReport(["--format", "png", "--output", "charts"]),
+  ).toEqual({ output: "charts", format: "png" });
+});
+
+test("rejects report output combinations that contradict each other", async () => {
+  await expect(resolveReport(["--chart", "cohorts"])).rejects.toThrow(
+    "option '--chart' needs PNG output",
+  );
+  await expect(
+    resolveReport(["--output", "out.png", "--format", "html"]),
+  ).rejects.toThrow("output 'out.png' is a PNG file");
+  await expect(
+    resolveReport(["--output", "out.html", "--format", "png"]),
+  ).rejects.toThrow("output 'out.html' is an HTML file");
+  await expect(resolveReport(["--output", "charts/"])).rejects.toThrow(
+    "output 'charts/' is a directory",
+  );
+});
+
+test("rejects invalid report formats and charts", async () => {
+  expect(await validationPathOf(["report", "--format", "yaml"])).toEqual([
+    "format",
+  ]);
+  expect(await validationPathOf(["report", "--chart", "nope"])).toEqual([
+    "chart",
+  ]);
+});
+
+test("rejects options that belong to another command", async () => {
+  for (const argv of [
+    ["serve", "--output", "out"],
+    ["report", "--port", "80"],
+    ["analyze", "--chart", "cohorts"],
+    ["analyze", "--format", "png"],
+    ["analyze", "--limit", "5"],
+    ["report", "--json"],
+    ["serve", "--json"],
+    ["inspect", "hotspots", "--output", "out"],
+    ["inspect", "hotspots", "--interval", "1d"],
+    ["inspect", "coupling", "a.ts", "--chart", "dirs"],
+  ]) {
+    expect(await codesOf(argv)).toContain("unknown-option");
+  }
+});
+
 test("accepts shared database options on every analysis command", async () => {
-  for (const commandName of ["analyze", "report", "serve", "inspect"]) {
-    const prefix =
-      commandName === "inspect"
-        ? ["inspect", "hotspots", "src"]
-        : [commandName, "src"];
-    const withDatabase = await parseCommand([
-      ...prefix,
-      "--database",
-      "cache.db",
-    ]);
-    expect("database" in withDatabase && withDatabase.database).toBe(
-      "cache.db",
-    );
-    expect("noCache" in withDatabase && withDatabase.noCache).toBe(false);
-    const withNoCache = await parseCommand([...prefix, "--no-cache"]);
-    expect("database" in withNoCache).toBe(false);
-    expect("noCache" in withNoCache && withNoCache.noCache).toBe(true);
+  for (const prefix of [
+    ["analyze", "src"],
+    ["report", "src"],
+    ["serve", "src"],
+    ["inspect", "hotspots", "src"],
+  ]) {
+    expect(await parsed([...prefix, "--database", "cache.db"])).toMatchObject({
+      database: "cache.db",
+      noCache: false,
+    });
+    expect(await parsed([...prefix, "--no-cache"])).toMatchObject({
+      database: undefined,
+      noCache: true,
+    });
   }
 });
 
 test("rejects empty or conflicting database options", async () => {
+  expect(await codesOf(["--database"])).toContain("missing-value");
   for (const argv of [
-    ["--database"],
     ["--database", ""],
     ["--database="],
     ["report", "--database", ""],
   ]) {
-    expect(await messageOf(argv)).toContain("database");
+    expect(await validationPathOf(argv)).toEqual(["database"]);
   }
-  expect(await messageOf(["--no-cache", "--database", "cache.db"])).toContain(
-    "option '--no-cache' cannot be used with '--database'",
-  );
-  expect(
-    await messageOf(["inspect", "hotspots", "--no-cache", "--database=db"]),
-  ).toContain("option '--no-cache' cannot be used with '--database'");
+  for (const argv of [
+    ["--no-cache", "--database", "cache.db"],
+    ["inspect", "hotspots", "--no-cache", "--database=db"],
+  ]) {
+    expect(await messageOf(argv)).toContain(
+      "option '--no-cache' cannot be used with '--database'",
+    );
+  }
 });
 
 test("parses inspect hotspots and coupling with defaults and options", async () => {
-  expect(await parseCommand(["inspect", "hotspots"])).toEqual(inspect());
-  expect(await parseCommand(["inspect", "hotspots", "src"])).toEqual(
-    inspect({ path: "src" }),
+  expect(await parsed(["inspect", "hotspots"])).toStrictEqual(hotspots());
+  expect(await parsed(["inspect", "hotspots", "src"])).toStrictEqual(
+    hotspots({ path: "src" }),
   );
   expect(
-    await parseCommand([
+    await parsed([
       "inspect",
       "hotspots",
       "src",
@@ -420,8 +480,8 @@ test("parses inspect hotspots and coupling with defaults and options", async () 
       "cache.db",
       "--quiet",
     ]),
-  ).toEqual(
-    inspect({
+  ).toStrictEqual(
+    hotspots({
       path: "src",
       ref: "main",
       limit: 5,
@@ -430,11 +490,16 @@ test("parses inspect hotspots and coupling with defaults and options", async () 
       quiet: true,
     }),
   );
-  expect(await parseCommand(["inspect", "coupling", "src/a.ts"])).toEqual(
-    inspect({ action: "coupling", file: "src/a.ts" }),
-  );
+  expect(await parsed(["inspect", "coupling", "src/a.ts"])).toStrictEqual({
+    command: "inspect coupling",
+    ...shared,
+    file: "src/a.ts",
+    path: ".",
+    limit: undefined,
+    json: false,
+  });
   expect(
-    await parseCommand([
+    await parsed([
       "inspect",
       "coupling",
       "src/a.ts",
@@ -442,81 +507,232 @@ test("parses inspect hotspots and coupling with defaults and options", async () 
       "--limit=2",
       "--no-cache",
     ]),
-  ).toEqual(
-    inspect({
-      action: "coupling",
-      file: "src/a.ts",
-      path: "repo",
-      limit: 2,
-      noCache: true,
-    }),
-  );
+  ).toStrictEqual({
+    command: "inspect coupling",
+    ...shared,
+    noCache: true,
+    file: "src/a.ts",
+    path: "repo",
+    limit: 2,
+    json: false,
+  });
 });
 
 test("rejects malformed inspect commands", async () => {
-  expect(await messageOf(["inspect"])).toContain(
-    "inspect needs a subcommand: hotspots or coupling",
-  );
-  expect(await messageOf(["inspect", "unknown"])).toContain(
-    "unknown inspect subcommand 'unknown'",
-  );
+  expect(await codesOf(["inspect"])).toContain("missing-command");
+  expect(await codesOf(["inspect", "unknown"])).toContain("unknown-command");
   expect(await messageOf(["inspect", "coupling"])).toContain(
     "inspect coupling needs a repo-relative file",
   );
   expect(
-    await messageOf(["inspect", "coupling", "a", "repo", "extra"]),
-  ).toContain("unexpected argument 'extra'");
-  expect(await messageOf(["inspect", "hotspots", "repo", "extra"])).toContain(
-    "unexpected argument 'extra'",
+    await codesOf(["inspect", "coupling", "a", "repo", "extra"]),
+  ).toContain("unexpected-argument");
+  expect(await codesOf(["inspect", "hotspots", "repo", "extra"])).toContain(
+    "unexpected-argument",
   );
   for (const raw of ["0", "-1", "abc", "1.5"]) {
-    expect(await messageOf(["inspect", "hotspots", "--limit", raw])).toMatch(
-      /option '--limit'|limit:/,
+    expect(
+      await validationPathOf(["inspect", "hotspots", "--limit", raw]),
+    ).toEqual(["limit"]);
+  }
+});
+
+test("parses inspect insights with default intelligence config", async () => {
+  expect(await parsed(["inspect", "modules"])).toStrictEqual({
+    command: "inspect modules",
+    ...insight,
+  });
+  expect(await parsed(["inspect", "hotspot-drift", "repo"])).toStrictEqual({
+    command: "inspect hotspot-drift",
+    ...insight,
+    path: "repo",
+  });
+});
+
+test("parses every intelligence config option", async () => {
+  expect(
+    await parsed([
+      "inspect",
+      "active-hotspots",
+      "--owner-threshold",
+      "0.6",
+      "--min-lines",
+      "10",
+      "--inactivity-window",
+      "30d",
+      "--activity-window",
+      "2w",
+      "--half-life",
+      "90d",
+      "--drift-window",
+      "60d",
+      "--min-joint",
+      "2",
+      "--max-commit-files",
+      "25",
+      "--min-window-touches",
+      "1",
+      "--min-coupling-delta",
+      "0.25",
+      "--min-omission-confidence",
+      "0.75",
+    ]),
+  ).toStrictEqual({
+    command: "inspect active-hotspots",
+    ...insight,
+    ownerThreshold: 0.6,
+    minLines: 10,
+    inactivityWindowMs: 30 * 86_400_000,
+    activityWindowMs: 14 * 86_400_000,
+    halfLifeMs: 90 * 86_400_000,
+    driftWindowMs: 60 * 86_400_000,
+    minJoint: 2,
+    maxCommitFiles: 25,
+    minWindowTouches: 1,
+    minCouplingDelta: 0.25,
+    minOmissionConfidence: 0.75,
+  });
+});
+
+test("rejects invalid intelligence config values", async () => {
+  const cases: Array<[string, string, string]> = [
+    ["--owner-threshold", "1.5", "ownerThreshold"],
+    ["--owner-threshold", "abc", "ownerThreshold"],
+    ["--min-lines", "-1", "minLines"],
+    ["--inactivity-window", "1x", "inactivityWindowMs"],
+    ["--max-commit-files", "0", "maxCommitFiles"],
+    ["--min-coupling-delta", "2", "minCouplingDelta"],
+    ["--min-omission-confidence", "-0.1", "minOmissionConfidence"],
+  ];
+  for (const [flag, raw, key] of cases) {
+    expect(await validationPathOf(["inspect", "modules", flag, raw])).toEqual([
+      key,
+    ]);
+  }
+});
+
+test("accepts the by grouping only for insights that support it", async () => {
+  for (const action of [
+    "ownership-concentration",
+    "redundancy",
+    "inactive-ownership",
+    "change-amplification",
+  ]) {
+    expect(await parsed(["inspect", action, "--by", "module"])).toMatchObject({
+      command: `inspect ${action}`,
+      by: "module",
+    });
+    expect(await parsed(["inspect", action])).toMatchObject({ by: undefined });
+  }
+  expect(
+    await validationPathOf(["inspect", "redundancy", "--by", "dir"]),
+  ).toEqual(["by"]);
+  expect(await codesOf(["inspect", "modules", "--by", "file"])).toContain(
+    "unknown-option",
+  );
+});
+
+test("parses related-files with its required file", async () => {
+  expect(
+    await parsed([
+      "inspect",
+      "related-files",
+      "src/a.ts",
+      "repo",
+      "--limit",
+      "3",
+    ]),
+  ).toStrictEqual({
+    command: "inspect related-files",
+    ...insight,
+    file: "src/a.ts",
+    path: "repo",
+    limit: 3,
+  });
+  expect(await messageOf(["inspect", "related-files"])).toContain(
+    "inspect related-files needs a repo-relative file",
+  );
+  expect(await messageOf(["inspect", "related-files", ""])).toContain(
+    "inspect related-files needs a repo-relative file",
+  );
+});
+
+test("parses change scopes for scoped insights", async () => {
+  for (const action of [
+    "unexpected-omissions",
+    "reviewer-suggestions",
+  ] as const) {
+    expect(await parsed(["inspect", action, "--staged"])).toStrictEqual({
+      command: `inspect ${action}`,
+      ...insight,
+      staged: true,
+      worktree: false,
+      base: undefined,
+    });
+    expect(await parsed(["inspect", action, "--worktree"])).toMatchObject({
+      staged: false,
+      worktree: true,
+      base: undefined,
+    });
+    expect(
+      await parsed(["inspect", action, "--base", "main", "--ref", "feature"]),
+    ).toMatchObject({
+      staged: false,
+      worktree: false,
+      base: "main",
+      ref: "feature",
+    });
+  }
+});
+
+test("requires exactly one change scope", async () => {
+  for (const action of [
+    "unexpected-omissions",
+    "reviewer-suggestions",
+  ] as const) {
+    expect(await messageOf(["inspect", action])).toContain(
+      `inspect ${action} needs a scope: --staged, --worktree, or --base <ref>`,
+    );
+    for (const extra of [
+      ["--staged", "--worktree"],
+      ["--staged", "--base", "main"],
+      ["--worktree", "--base", "main"],
+    ]) {
+      expect(await messageOf(["inspect", action, ...extra])).toContain(
+        "options '--staged', '--worktree', and '--base' cannot be combined",
+      );
+    }
+  }
+  expect(
+    await validationPathOf(["inspect", "unexpected-omissions", "--base", ""]),
+  ).toEqual(["base"]);
+  expect(await codesOf(["inspect", "modules", "--staged"])).toContain(
+    "unknown-option",
+  );
+});
+
+test("parses every theme for report and serve", async () => {
+  for (const theme of THEME_PREFERENCES) {
+    expect(await parsed(["report", "--theme", theme])).toStrictEqual(
+      report({ theme }),
+    );
+    expect(await parsed(["serve", `--theme=${theme}`])).toStrictEqual(
+      serve({ theme }),
     );
   }
 });
 
-test("rejects inspect-only options on other commands and vice versa", async () => {
-  for (const argv of [
-    ["analyze", "--limit", "5"],
-    ["report", "--json"],
-    ["serve", "--json"],
-    ["inspect", "hotspots", "--output", "out"],
-    ["inspect", "hotspots", "--interval", "1d"],
-    ["inspect", "coupling", "a.ts", "--chart", "dirs"],
-  ]) {
-    expect(await messageOf(argv)).toContain("is not valid for the");
-  }
-});
-
-test("rejects invalid report formats and charts", async () => {
-  expect(await messageOf(["report", "--format", "yaml"])).toContain(
-    "option '--format' expects 'html' or 'png'",
+test("rejects invalid themes and themes on other commands", async () => {
+  expect(await validationPathOf(["report", "--theme", "neon"])).toEqual([
+    "theme",
+  ]);
+  expect(await validationPathOf(["serve", "--theme", "neon"])).toEqual([
+    "theme",
+  ]);
+  expect(await codesOf(["analyze", "--theme", "dark"])).toContain(
+    "unknown-option",
   );
-  expect(await messageOf(["report", "--chart", "nope"])).toContain(
-    "option '--chart' expects one of authors, cohorts, domains, dirs, exts, survival",
+  expect(await codesOf(["inspect", "modules", "--theme", "dark"])).toContain(
+    "unknown-option",
   );
-  expect(await messageOf(["report", "--chart", "cohorts"])).toContain(
-    "option '--chart' needs PNG output",
-  );
-  expect(
-    await messageOf(["report", "--output", "out.png", "--format", "html"]),
-  ).toContain("output 'out.png' is a PNG file");
-  expect(
-    await messageOf(["report", "--output", "out.html", "--format", "png"]),
-  ).toContain("output 'out.html' is an HTML file");
-  expect(await messageOf(["report", "--output", "charts/"])).toContain(
-    "output 'charts/' is a directory",
-  );
-});
-
-test("parses themes for report and serve", async () => {
-  expect(await parseCommand(["report", "--theme", "dark"])).toEqual(
-    report({ theme: "dark" }),
-  );
-  expect(await parseCommand(["serve", "--theme=light"])).toEqual(
-    serve({ theme: "light" }),
-  );
-  expect(await messageOf(["report", "--theme", "neon"])).toContain("theme");
-  expect(await messageOf(["analyze", "--theme", "dark"])).toContain("--theme");
 });
