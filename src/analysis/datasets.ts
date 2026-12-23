@@ -1,4 +1,6 @@
 import type { Commit } from "../git";
+import { CategoryOriginCollector } from "./category-origins";
+import type { CategoryOrigins } from "./dashboard-contracts";
 
 export interface SnapshotChange {
   path: string;
@@ -63,9 +65,27 @@ interface FileContribution {
   author: Map<string, number>;
   domain: Map<string, number>;
   sha: Map<string, number>;
+  categorySha?: Map<string, number>;
 }
 
 export async function buildDatasets(history: History): Promise<Datasets> {
+  return (await build(history)).data;
+}
+
+export async function buildDashboardDatasets(history: History): Promise<{
+  data: Datasets;
+  categoryOrigins: readonly CategoryOrigins[];
+}> {
+  return build(history, new CategoryOriginCollector(history.commits));
+}
+
+async function build(
+  history: History,
+  categoryOrigins?: CategoryOriginCollector,
+): Promise<{
+  data: Datasets;
+  categoryOrigins: readonly CategoryOrigins[];
+}> {
   const attributions = new Map<string, Attribution>();
   const current = new Map<Category, Map<string, number>>();
   const keys = new Map<Category, Set<string>>();
@@ -118,6 +138,13 @@ export async function buildDatasets(history: History): Promise<Datasets> {
     for (const change of snapshot.changes) {
       const previous = lastFiles.get(change.path);
       if (previous !== undefined) {
+        if (previous.categorySha !== undefined)
+          categoryOrigins?.adjust(
+            previous.ext,
+            previous.dir,
+            previous.categorySha,
+            -1,
+          );
         adjust(extCurrent, previous.ext, -previous.total);
         adjust(dirCurrent, previous.dir, -previous.total);
         for (const [key, count] of previous.cohort)
@@ -141,11 +168,14 @@ export async function buildDatasets(history: History): Promise<Datasets> {
       const author = new Map<string, number>();
       const domain = new Map<string, number>();
       const sha = new Map<string, number>();
+      const categorySha =
+        categoryOrigins === undefined ? undefined : new Map<string, number>();
       let total = 0;
 
       for (const [oid, count] of change.lines) {
         if (count <= 0) continue;
         total += count;
+        categorySha?.set(oid, count);
         const attribution = attributions.get(oid);
         if (attribution === undefined) continue;
         cohort.set(
@@ -172,8 +202,11 @@ export async function buildDatasets(history: History): Promise<Datasets> {
         author,
         domain,
         sha,
+        ...(categorySha === undefined ? {} : { categorySha }),
       };
       lastFiles.set(change.path, contribution);
+      if (categorySha !== undefined)
+        categoryOrigins?.adjust(ext, dir, categorySha, 1);
 
       if (total > 0) {
         adjust(extCurrent, ext, total);
@@ -199,6 +232,7 @@ export async function buildDatasets(history: History): Promise<Datasets> {
     }
 
     const seconds = epochSeconds(snapshot.commit.committedAt);
+    categoryOrigins?.snapshot(seconds);
     for (const oid of seen) {
       let entries = survival.get(oid);
       if (entries === undefined) {
@@ -227,7 +261,7 @@ export async function buildDatasets(history: History): Promise<Datasets> {
     survivalByOid[oid] = survival.get(oid)!;
   }
 
-  return {
+  const data = {
     authors: buildSeries("author"),
     cohorts: buildSeries("cohort"),
     domains: buildSeries("domain"),
@@ -235,6 +269,7 @@ export async function buildDatasets(history: History): Promise<Datasets> {
     exts: buildSeries("ext"),
     survival: survivalByOid,
   };
+  return { data, categoryOrigins: categoryOrigins?.finish() ?? [] };
 }
 
 function formatCohort(date: Date): string {
