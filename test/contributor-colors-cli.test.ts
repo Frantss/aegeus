@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -56,7 +56,7 @@ test("CLI author PNG uses history aliases without collecting signals", async () 
     const cli = spawnSync(
       process.execPath,
       [
-        join(import.meta.dir, "../src/cli/main.ts"),
+        join(import.meta.dirname, "../src/cli/main.ts"),
         "report",
         root,
         "--no-cache",
@@ -94,7 +94,7 @@ test("CLI author PNG uses history aliases without collecting signals", async () 
       const html = spawnSync(
         process.execPath,
         [
-          join(import.meta.dir, "../src/cli/main.ts"),
+          join(import.meta.dirname, "../src/cli/main.ts"),
           "report",
           root,
           "--no-cache",

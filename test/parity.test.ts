@@ -1,11 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildFixture } from "./fixtures/theseus/fixture";
 
-const repositoryRoot = join(import.meta.dir, "..");
+const repositoryRoot = join(import.meta.dirname, "..");
 
 type Curve = {
   y: number[][];
@@ -121,7 +121,7 @@ test("analyze matches the reference analyzer on a deterministic fixture", async 
     const actual = await readOutput(output);
     const expected = JSON.parse(
       await readFile(
-        join(import.meta.dir, "fixtures", "theseus", "expected.json"),
+        join(import.meta.dirname, "fixtures", "theseus", "expected.json"),
         "utf8",
       ),
     ) as AnalyzerOutput;

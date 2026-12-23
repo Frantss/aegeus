@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import type { Datasets } from "../analysis/datasets";
 import { completeMonths, turnoverIntervals } from "./change-data";
 

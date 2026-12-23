@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import type { Datasets, Series } from "../src/analysis/datasets";
 import {
   chartPlotArea,
@@ -35,14 +35,14 @@ const TS = ["2020-01-01T00:00:00", "2021-01-01T00:00:00"];
 
 test("renders a self-contained SVG for empty datasets", () => {
   const svg = renderChart(makeDatasets(), "authors");
-  expect(svg).toStartWith("<svg xmlns=");
+  expect(svg.startsWith("<svg xmlns=")).toBe(true);
   expect(svg).toContain('width="720"');
   expect(svg).toContain('height="420"');
   expect(svg).toContain('viewBox="0 0 720 420"');
   expect(svg).toContain(`fill="${getTheme().chart.surface}"`);
   expect(svg).toContain('role="img"');
   expect(svg).toContain("No data available");
-  expect(svg).toEndWith("</svg>");
+  expect(svg.endsWith("</svg>")).toBe(true);
 });
 
 test("reproduces the original survival estimator", () => {

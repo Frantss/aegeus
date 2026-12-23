@@ -1,11 +1,11 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, test } from "vite-plus/test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const root = join(import.meta.dir, "..");
+const root = join(import.meta.dirname, "..");
 const cli = join(root, "src", "cli", "main.ts");
 const defaultCacheHome = mkdtempSync(join(tmpdir(), "aegeus-insights-cache-"));
 afterAll(() => rm(defaultCacheHome, { recursive: true, force: true }));
@@ -368,7 +368,7 @@ test("inspect uses persistent cache, explicit databases and --no-cache", async (
       const cacheDirectory = join(cacheHome, "aegeus");
       const cacheFiles = await readdir(cacheDirectory);
       expect(cacheFiles).toHaveLength(1);
-      expect(cacheFiles[0]).toEndWith(".sqlite");
+      expect(cacheFiles[0].endsWith(".sqlite")).toBe(true);
 
       const second = runCli(["inspect", "hotspots", path, "--json"], {
         XDG_CACHE_HOME: cacheHome,

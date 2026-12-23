@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import { activityPolicyLabel } from "../src/web/activity-policy";
 import type { ContributorActivity } from "../src/analysis/dashboard-contracts";
 

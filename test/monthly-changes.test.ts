@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import {
   mkdtemp,
   rm,
@@ -212,7 +212,10 @@ test("warm cache skips Git log and cancellation stops Git without another cache 
       `#!/bin/sh\nfor arg in "$@"; do if [ "$arg" = log ]; then echo log >> '${marker}'; if [ -f '${delay}' ]; then exec sleep 30; fi; fi; done\nexec '${executable}' "$@"\n`,
       { mode: 0o755 },
     );
-    const module = join(import.meta.dir, "../src/analysis/monthly-changes.ts");
+    const module = join(
+      import.meta.dirname,
+      "../src/analysis/monthly-changes.ts",
+    );
     const script = `import { collectMonthlyChanges } from ${JSON.stringify(module)}; import { writeFile } from "node:fs/promises"; const options = {root:${JSON.stringify(root)}, anchorOid:${JSON.stringify(oid)}, selection:{include:[],exclude:[],allFiles:true},ignoreWhitespace:false,cacheDirectory:${JSON.stringify(cache)}}; const cold = await collectMonthlyChanges(options); const warm = await collectMonthlyChanges(options); if (JSON.stringify(cold) !== JSON.stringify(warm)) process.exit(4); await writeFile(${JSON.stringify(delay)}, ""); const controller = new AbortController(); setTimeout(() => controller.abort(), 1500); try { await collectMonthlyChanges({...options,ignoreWhitespace:true,signal:controller.signal}); process.exit(2); } catch (error) { if (!controller.signal.aborted) { console.error(error); process.exit(3); } }`;
     const child = Bun.spawn([process.execPath, "-e", script], {
       cwd: root,

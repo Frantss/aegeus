@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
@@ -328,7 +328,13 @@ test("handles a long linear history without path-string growth", async () =>
 
 test("works in a compiled AOT executable without project files", async () =>
   withDirectory(async (directory) => {
-    const storageEntry = join(import.meta.dir, "..", "src", "storage", "index");
+    const storageEntry = join(
+      import.meta.dirname,
+      "..",
+      "src",
+      "storage",
+      "index",
+    );
     const entry = join(directory, "probe.ts");
     const executable = join(directory, "probe");
     const databasePath = join(directory, "store.db");
@@ -357,7 +363,7 @@ test("works in a compiled AOT executable without project files", async () =>
     const build = await Bun.build({
       entrypoints: [entry],
       target: "bun",
-      tsconfig: join(import.meta.dir, "..", "tsconfig.base.json"),
+      tsconfig: join(import.meta.dirname, "..", "tsconfig.base.json"),
       compile: { outfile: executable, aot: true },
     });
     expect(build.success).toBe(true);

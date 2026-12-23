@@ -1,8 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const WEB = join(import.meta.dir, "..", "src", "web");
+const WEB = join(import.meta.dirname, "..", "src", "web");
 const SHARED = "styles.css";
 const CONTROL_BOX =
   /^(?:height|min-height|padding(?:-\w+)?|border(?:-\w+)*|background(?:-color)?|font(?:-\w+)?|appearance)$/;

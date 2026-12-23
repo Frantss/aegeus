@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import {
   mkdtemp,
   mkdir,
@@ -50,7 +50,7 @@ test("offline report transports primary, comparison and opt-in facts", async () 
     const result = await run(
       [
         process.execPath,
-        join(import.meta.dir, "../src/cli/main.ts"),
+        join(import.meta.dirname, "../src/cli/main.ts"),
         "--no-cache",
         "report",
         join(root, "one"),
@@ -108,7 +108,7 @@ test("offline report transports primary, comparison and opt-in facts", async () 
     const cached = await run(
       [
         process.execPath,
-        join(import.meta.dir, "../src/cli/main.ts"),
+        join(import.meta.dirname, "../src/cli/main.ts"),
         "--database",
         database,
         "report",
@@ -135,7 +135,7 @@ test("offline report transports primary, comparison and opt-in facts", async () 
     const rejected = await run(
       [
         process.execPath,
-        join(import.meta.dir, "../src/cli/main.ts"),
+        join(import.meta.dirname, "../src/cli/main.ts"),
         "--no-cache",
         "report",
         join(root, "one"),

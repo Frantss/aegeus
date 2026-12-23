@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { parse, parseRequest, safeParse } from "@argix/parse";
 import { THEME_PREFERENCES } from "../src/charts/themes";
 import { cli, type Parsed } from "../src/cli/definition";

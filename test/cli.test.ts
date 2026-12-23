@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, test } from "vite-plus/test";
 import { existsSync, mkdtempSync } from "node:fs";
 import {
   mkdir,
@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cacheDirectory } from "../src/cli/database";
 
-const root = join(import.meta.dir, "..");
+const root = join(import.meta.dirname, "..");
 const cli = join(root, "src", "cli", "main.ts");
 const defaultCacheHome = mkdtempSync(join(tmpdir(), "aegeus-cli-cache-"));
 afterAll(() => rm(defaultCacheHome, { recursive: true, force: true }));
@@ -275,7 +275,7 @@ test("writes an HTML report to the output file", async () => {
         )![1]!,
       );
       expect(payload.signals).toBeUndefined();
-      expect(payload.contributorAliases).toBeArray();
+      expect(Array.isArray(payload.contributorAliases)).toBe(true);
       expect(await readdir(directory)).toEqual(["report.html"]);
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -385,7 +385,7 @@ test("uses one persistent user cache per canonical repository outside the checko
 
       const cacheFiles = await readdir(join(cacheHome, "aegeus"));
       expect(cacheFiles).toHaveLength(1);
-      expect(cacheFiles[0]).toEndWith(".sqlite");
+      expect(cacheFiles[0].endsWith(".sqlite")).toBe(true);
 
       const second = runCli([alias, "--quiet"], root, {
         XDG_CACHE_HOME: cacheHome,
