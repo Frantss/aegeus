@@ -13,6 +13,7 @@ import {
 import { openBrowser } from "./browser";
 import { EventBroadcaster } from "./events";
 import { isLoopbackRequest } from "./loopback";
+import type { ThemePreference } from "../charts/themes";
 
 export type ServeOptions = HistoryOptions & {
   readonly path: string;
@@ -22,6 +23,7 @@ export type ServeOptions = HistoryOptions & {
   readonly quiet: boolean;
   readonly database?: string;
   readonly noCache?: boolean;
+  readonly theme?: ThemePreference;
 };
 
 export interface Server {
@@ -182,7 +184,10 @@ export async function serve(options: ServeOptions): Promise<Server> {
       try {
         switch (pathname) {
           case "/":
-            return htmlResponse(renderHtml(null, repositoryName, ref), false);
+            return htmlResponse(
+              renderHtml(null, repositoryName, ref, options.theme),
+              false,
+            );
           case "/events":
             return new Response(broadcaster.stream(), {
               headers: {
@@ -203,7 +208,7 @@ export async function serve(options: ServeOptions): Promise<Server> {
             if (datasets === null)
               return plainResponse(503, "The report is not ready");
             return htmlResponse(
-              renderHtml(datasets, repositoryName, ref),
+              renderHtml(datasets, repositoryName, ref, options.theme),
               true,
             );
           default:

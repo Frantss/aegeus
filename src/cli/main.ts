@@ -271,7 +271,7 @@ async function writeHtmlReport(
   datasets: Datasets,
 ): Promise<void> {
   const { renderHtml } = await import("../report/html");
-  const html = renderHtml(datasets, command.path, command.ref);
+  const html = renderHtml(datasets, command.path, command.ref, command.theme);
   await writeOutputFile(command.output, html);
 }
 
@@ -283,7 +283,7 @@ async function writePngReports(
   datasets: Datasets,
   signal: AbortSignal,
 ): Promise<void> {
-  const { renderChart } = await import("../charts");
+  const { renderChart, resolveTheme } = await import("../charts");
   const { renderPng } = await import("../report/png");
   const keys: readonly DatasetKey[] =
     command.chart === undefined ? DATASET_KEYS : [command.chart];
@@ -307,6 +307,7 @@ async function writePngReports(
       const svg = renderChart(datasets, key, {
         width: PNG_WIDTH,
         height: PNG_HEIGHT,
+        theme: resolveTheme(command.theme),
       });
       const png = await renderPng(svg);
       throwIfAborted(signal);
@@ -475,6 +476,7 @@ async function serve(command: ServeCommand): Promise<number> {
       signal: controller.signal,
       ...(command.database === undefined ? {} : { database: command.database }),
       noCache: command.noCache,
+      theme: command.theme,
     });
     stop = server.stop;
     return 0;

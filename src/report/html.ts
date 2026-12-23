@@ -1,4 +1,10 @@
 import type { Datasets } from "../analysis/datasets";
+import {
+  DEFAULT_THEME_PREFERENCE,
+  THEME_STORAGE_KEY,
+  themeCss,
+  type ThemePreference,
+} from "../charts/themes";
 import { REPORT_SCRIPT, REPORT_STYLES } from "./report-assets.generated";
 
 const INLINE_SCRIPT_END = /<\/script/gi;
@@ -17,8 +23,9 @@ function serializePayload(
   data: Datasets | null,
   repository: string,
   ref: string,
+  theme: ThemePreference,
 ): string {
-  const json = JSON.stringify({ data, repository, ref });
+  const json = JSON.stringify({ data, repository, ref, theme });
   return json
     .replaceAll("<", "\\u003c")
     .replaceAll(">", "\\u003e")
@@ -26,6 +33,14 @@ function serializePayload(
     .replaceAll("\u2028", "\\u2028")
     .replaceAll("\u2029", "\\u2029");
 }
+
+/** Applies the viewer's saved theme before the first paint. */
+const THEME_BOOT_SCRIPT = `try {
+  const saved = localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});
+  const root = document.documentElement;
+  if (saved === "system") delete root.dataset.theme;
+  else if (saved === "light" || saved === "dark") root.dataset.theme = saved;
+} catch {}`;
 
 function inlineScript(source: string): string {
   return source.replace(INLINE_SCRIPT_END, "<\\/script");
@@ -39,17 +54,21 @@ export function renderHtml(
   data: Datasets | null,
   repository: string,
   ref: string,
+  theme: ThemePreference = DEFAULT_THEME_PREFERENCE,
 ): string {
   const heading = ref === "" ? repository : `${repository} @ ${ref}`;
-  const payload = serializePayload(data, repository, ref);
+  const payload = serializePayload(data, repository, ref, theme);
   return [
     "<!doctype html>",
-    '<html lang="en">',
+    theme === "system"
+      ? '<html lang="en">'
+      : `<html lang="en" data-theme="${theme}">`,
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>Aegeus — ${escapeHtmlText(heading)}</title>`,
-    `<style>${inlineStyle(REPORT_STYLES)}</style>`,
+    `<title>${escapeHtmlText(heading)} · Aegeus</title>`,
+    `<script>${inlineScript(THEME_BOOT_SCRIPT)}</script>`,
+    `<style>${inlineStyle(themeCss())}\n${inlineStyle(REPORT_STYLES)}</style>`,
     "</head>",
     "<body>",
     '<div id="app"></div>',

@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Datasets } from "../src/analysis/datasets";
+import { getTheme, THEME_NAMES, THEME_STORAGE_KEY } from "../src/charts";
 import { renderHtml } from "../src/report/html";
+import { parseBootPayload } from "../src/web/data";
 
 const fixture: Datasets = await Bun.file(
   join(import.meta.dir, "fixtures", "theseus", "expected.json"),
@@ -32,8 +34,14 @@ test("embeds datasets, repository and ref for a static offline report", () => {
     data: fixture,
     repository: "example/repo",
     ref: "main",
+    theme: "system",
   });
-  expect(Object.keys(payload as object)).toEqual(["data", "repository", "ref"]);
+  expect(Object.keys(payload as object)).toEqual([
+    "data",
+    "repository",
+    "ref",
+    "theme",
+  ]);
 });
 
 test("embeds null data for live mode", () => {
@@ -45,6 +53,7 @@ test("embeds null data for live mode", () => {
     data: null,
     repository: "example/repo",
     ref: "HEAD",
+    theme: "system",
   });
 });
 
@@ -66,9 +75,9 @@ test("escapes script-breaking characters in payloads and title", () => {
   expect(raw).toContain("\\u0026");
   expect(raw).toContain("\\u2028");
   expect(raw).toContain("\\u2029");
-  expect(JSON.parse(raw)).toEqual({ data, repository, ref });
+  expect(JSON.parse(raw)).toEqual({ data, repository, ref, theme: "system" });
 
-  expect(html.match(/<\/script/gi)).toHaveLength(2);
+  expect(html.match(/<\/script/gi)).toHaveLength(3);
   expect(html).not.toContain("<script>alert(1)</script>");
   expect(html).not.toContain('<script>alert("author")</script>');
 
@@ -93,7 +102,7 @@ test("keeps the report self-contained and offline", () => {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
   ]);
   expect(head).not.toContain("<link");
-  expect(head).not.toContain("<script");
+  expect(head.match(/<script\b[^>]*>/g)).toEqual(["<script>"]);
 
   const markup = html
     .replace(STYLE, "")
@@ -117,4 +126,34 @@ test("keeps the report self-contained and offline", () => {
   expect(html).not.toMatch(
     /fonts\.googleapis|fonts\.gstatic|unpkg\.com|jsdelivr|esm\.sh|cdn\./i,
   );
+});
+
+test("injects every theme's colors and marks the chosen one on the root", () => {
+  const html = renderHtml(null, "example/repo", "HEAD", "dark");
+  expect(html).toContain('<html lang="en" data-theme="dark">');
+  const style = capture(STYLE, html, "inline style");
+  for (const name of THEME_NAMES) {
+    const theme = getTheme(name);
+    expect(style).toContain(`color-scheme: ${theme.colorScheme};`);
+    expect(style).toContain(`--paper: ${theme.page.paper};`);
+    expect(style).toContain(`:root[data-theme="${name}"]`);
+  }
+  expect(style).toContain("@media (prefers-color-scheme: dark)");
+  const boot = parseBootPayload(capture(DATA_SCRIPT, html, "data script"));
+  expect(boot.ok && boot.payload.theme).toBe("dark");
+});
+
+test("leaves the root unmarked when the theme follows the system", () => {
+  const html = renderHtml(null, "example/repo", "HEAD");
+  expect(html).toContain('<html lang="en">');
+  expect(html).toContain(`localStorage.getItem("${THEME_STORAGE_KEY}")`);
+});
+
+test("falls back to the default theme for unknown or missing names", () => {
+  for (const theme of ["neon", undefined]) {
+    const boot = parseBootPayload(
+      JSON.stringify({ data: null, repository: "r", ref: "HEAD", theme }),
+    );
+    expect(boot.ok && boot.payload.theme).toBe("system");
+  }
 });
