@@ -112,3 +112,110 @@ function completeChangesPrefix(
   }
   return boundary;
 }
+
+export interface DashboardCollectionOptions extends HistoryOptions {
+  readonly root: string;
+  readonly anchorOid: string;
+  readonly churn: boolean;
+  readonly categorySurvival: boolean;
+  readonly cacheDirectory?: string;
+  readonly onSnapshot?: (count: number) => void;
+}
+
+export async function collectDashboard(
+  repo: Repository,
+  store: Store,
+  options: DashboardCollectionOptions,
+): Promise<import("../analysis/dashboard-contracts").DashboardAnalysis> {
+  const { buildDatasets, buildDashboardDatasets } =
+    await import("../analysis/datasets");
+  const history = await collectHistory(repo, store, {
+    ...options,
+    ref: options.anchorOid,
+  });
+  let count = 0;
+  const snapshots = (async function* () {
+    for await (const snapshot of history.snapshots) {
+      options.signal?.throwIfAborted();
+      options.onSnapshot?.(++count);
+      yield snapshot;
+    }
+  })();
+  let categoryOrigins: import("../analysis/dashboard-contracts").DashboardCapabilities["categoryOrigins"];
+  const built = options.categorySurvival
+    ? await buildDashboardDatasets({ ...history, snapshots })
+    : { data: await buildDatasets({ ...history, snapshots }) };
+  if (options.categorySurvival && "categoryOrigins" in built)
+    categoryOrigins = { status: "available", data: built.categoryOrigins };
+  const commits = [...history.commits.values()];
+  const anchor = history.commits.get(options.anchorOid);
+  async function optional<T>(
+    run: () => T | Promise<T>,
+  ): Promise<import("../analysis/dashboard-contracts").Capability<T>> {
+    try {
+      const data = await run();
+      options.signal?.throwIfAborted();
+      return { status: "available", data };
+    } catch {
+      options.signal?.throwIfAborted();
+      return { status: "unavailable", reason: "Collection unavailable" };
+    }
+  }
+  const activity =
+    anchor === undefined
+      ? { status: "unavailable" as const, reason: "Anchor commit unavailable" }
+      : await optional<
+          import("../analysis/dashboard-contracts").ContributorActivity
+        >(async () =>
+          (await import("../analysis/activity")).buildContributorActivity(
+            commits,
+            Math.floor(anchor.committedAt.getTime() / 1000),
+          ),
+        );
+  const releases = await optional<
+    readonly import("../analysis/dashboard-contracts").Release[]
+  >(async () =>
+    (await import("../analysis/releases")).collectReleases(
+      options.root,
+      options.anchorOid,
+      options.signal,
+    ),
+  );
+  const monthlyChanges = options.churn
+    ? await optional<import("../analysis/dashboard-contracts").MonthlyChanges>(
+        async () =>
+          (await import("../analysis/monthly-changes")).collectMonthlyChanges({
+            root: options.root,
+            anchorOid: options.anchorOid,
+            selection: {
+              include: options.include,
+              exclude: options.exclude,
+              allFiles: options.allFiles,
+            },
+            ignoreWhitespace: options.ignoreWhitespace,
+            signal: options.signal,
+            ...(options.cacheDirectory === undefined
+              ? {}
+              : { cacheDirectory: options.cacheDirectory }),
+          }),
+      )
+    : undefined;
+  const { contributorAliasesFromCommits } =
+    await import("../charts/contributor-aliases");
+  const contributorAliases = contributorAliasesFromCommits(
+    commits,
+    options.signal,
+  );
+  return {
+    data: built.data,
+    commits: commits.length,
+    snapshots: count,
+    contributorAliases,
+    capabilities: {
+      activity,
+      releases,
+      ...(monthlyChanges === undefined ? {} : { monthlyChanges }),
+      ...(categoryOrigins === undefined ? {} : { categoryOrigins }),
+    },
+  };
+}

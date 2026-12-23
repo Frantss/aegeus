@@ -1,3 +1,5 @@
+import { isAbsolute } from "node:path";
+import type { DashboardExtension } from "../analysis/dashboard-contracts";
 import type { Datasets } from "../analysis/datasets";
 import type { ContributorAliases } from "../charts/contributor-colors";
 import {
@@ -7,6 +9,77 @@ import {
   type ThemePreference,
 } from "../charts/themes";
 import { REPORT_SCRIPT, REPORT_STYLES } from "./report-assets.generated";
+
+const EMAIL =
+  /[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9.-]*[A-Z0-9])?/gi;
+
+export function sanitizeReport<T>(value: T): T {
+  const emails = new Map<string, string>();
+  const clean = (text: string): string => {
+    if (text !== "/" && isAbsolute(text)) return "[redacted path]";
+    return text.replace(EMAIL, (email) => {
+      const identity = email.toLowerCase();
+      let label = emails.get(identity);
+      if (label === undefined) {
+        label = `[email-${emails.size + 1}]`;
+        emails.set(identity, label);
+      }
+      return label;
+    });
+  };
+  const visit = (item: unknown): unknown => {
+    if (typeof item === "string") return clean(item);
+    if (Array.isArray(item)) {
+      let copy: unknown[] | undefined;
+      for (let index = 0; index < item.length; index++) {
+        const child = visit(item[index]);
+        if (copy !== undefined) copy[index] = child;
+        else if (child !== item[index]) {
+          copy = item.slice();
+          copy[index] = child;
+        }
+      }
+      return copy ?? item;
+    }
+    if (item !== null && typeof item === "object") {
+      const entries = Object.entries(item);
+      let changed = false;
+      for (let index = 0; index < entries.length; index++) {
+        const [key, original] = entries[index]!;
+        const safeKey = clean(key);
+        const child = visit(original);
+        if (safeKey !== key || child !== original) {
+          entries[index] = [safeKey, child];
+          changed = true;
+        }
+      }
+      return changed ? Object.fromEntries(entries) : item;
+    }
+    return item;
+  };
+  return visit(value) as T;
+}
+
+export function compactDashboard(value: unknown): unknown {
+  if (value === null || typeof value !== "object") return value;
+  const report = value as Record<string, unknown>;
+  const repositories = report["repositories"];
+  if (!Array.isArray(repositories) || repositories.length === 0) return value;
+  const first = repositories[0];
+  if (
+    first === null ||
+    typeof first !== "object" ||
+    first.id !== "primary" ||
+    first.data !== report["data"] ||
+    first.capabilities !== report["capabilities"]
+  )
+    return value;
+  const { data: _data, capabilities: _capabilities, ...metadata } = first;
+  return {
+    ...report,
+    repositories: [{ ...metadata, data: "primary" }, ...repositories.slice(1)],
+  };
+}
 
 const INLINE_SCRIPT_END = /<\/script/gi;
 const INLINE_STYLE_END = /<\/style/gi;
@@ -26,14 +99,20 @@ function serializePayload(
   ref: string,
   theme: ThemePreference,
   contributorAliases?: readonly ContributorAliases[],
+  extension?: DashboardExtension,
 ): string {
-  const json = JSON.stringify({
-    data,
-    repository,
-    ref,
-    theme,
-    contributorAliases,
-  });
+  const json = JSON.stringify(
+    sanitizeReport(
+      compactDashboard({
+        data,
+        repository,
+        ref,
+        theme,
+        contributorAliases,
+        ...extension,
+      }),
+    ),
+  );
   return json
     .replaceAll("<", "\\u003c")
     .replaceAll(">", "\\u003e")
@@ -64,14 +143,18 @@ export function renderHtml(
   ref: string,
   theme: ThemePreference = DEFAULT_THEME_PREFERENCE,
   contributorAliases?: readonly ContributorAliases[],
+  extension?: DashboardExtension,
 ): string {
-  const heading = ref === "" ? repository : `${repository} @ ${ref}`;
+  const heading = sanitizeReport(
+    ref === "" ? repository : `${repository} @ ${ref}`,
+  );
   const payload = serializePayload(
     data,
     repository,
     ref,
     theme,
     contributorAliases,
+    extension,
   );
   return [
     "<!doctype html>",

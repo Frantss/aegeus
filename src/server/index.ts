@@ -1,9 +1,15 @@
 import { basename, resolve } from "node:path";
-import { buildDatasets, type Datasets } from "../analysis/datasets";
+import { buildDatasets } from "../analysis/datasets";
 import type { HistoryOptions } from "../analysis/history";
-import { collectHistory } from "../collectors";
+import { collectDashboard } from "../collectors";
+import {
+  compareRepositories,
+  privateDashboardCache,
+  shallowState,
+} from "../cli/dashboard";
+import type { DashboardPayload } from "../web/data";
 import { openRepository } from "../git";
-import { renderHtml } from "../report/html";
+import { compactDashboard, renderHtml, sanitizeReport } from "../report/html";
 import { openDatabase, resolveDatabasePath } from "../cli/database";
 import {
   emptyHistory,
@@ -14,8 +20,6 @@ import { openBrowser } from "./browser";
 import { EventBroadcaster } from "./events";
 import { isLoopbackRequest } from "./loopback";
 import type { ThemePreference } from "../charts/themes";
-import { contributorAliasesFromCommits } from "../charts/contributor-aliases";
-import type { ContributorAliases } from "../charts/contributor-colors";
 
 export type ServeOptions = HistoryOptions & {
   readonly path: string;
@@ -26,6 +30,9 @@ export type ServeOptions = HistoryOptions & {
   readonly database?: string;
   readonly noCache?: boolean;
   readonly theme?: ThemePreference;
+  readonly compareRepo?: readonly string[];
+  readonly churn?: boolean;
+  readonly categorySurvival?: boolean;
 };
 
 export interface Server {
@@ -80,7 +87,7 @@ function plainResponse(status: number, message: string): Response {
 }
 
 function jsonResponse(value: unknown, status = 200): Response {
-  return new Response(JSON.stringify(value), {
+  return new Response(JSON.stringify(sanitizeReport(compactDashboard(value))), {
     status,
     headers: {
       "cache-control": "no-store",
@@ -161,11 +168,30 @@ export async function serve(options: ServeOptions): Promise<Server> {
       ignoreWhitespace: options.ignoreWhitespace,
     };
 
-    let report: {
-      data: Datasets;
-      contributorAliases?: readonly ContributorAliases[];
-    } | null = null;
+    let report: DashboardPayload | null = null;
     let lastCommit: string | undefined;
+    let lastComparisonTips: string | undefined;
+    let lastTags: string | undefined;
+    async function tagsOf(repository: typeof repo): Promise<string> {
+      const tags: [string, string][] = [];
+      for await (const entry of repository.refs().signal(controller.signal)) {
+        if (entry.name.startsWith("refs/tags/"))
+          tags.push([entry.name, entry.oid]);
+      }
+      tags.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      return JSON.stringify(tags);
+    }
+    async function comparisonTips(): Promise<string> {
+      const tips: (string | null)[][] = [];
+      for (const path of options.compareRepo ?? []) {
+        await using other = await openRepository(resolve(path));
+        tips.push([
+          (await resolveOptionalTip(other, "HEAD", controller.signal)) ?? null,
+          await tagsOf(other),
+        ]);
+      }
+      return JSON.stringify(tips);
+    }
     let analysis: Promise<void> | undefined;
     let watcher: Promise<void> | undefined;
     let stopped = false;
@@ -226,6 +252,10 @@ export async function serve(options: ServeOptions): Promise<Server> {
                 ref,
                 options.theme,
                 report.contributorAliases,
+                {
+                  capabilities: report.capabilities,
+                  repositories: report.repositories,
+                },
               ),
               true,
             );
@@ -237,49 +267,64 @@ export async function serve(options: ServeOptions): Promise<Server> {
       }
     }
 
-    async function analyze(): Promise<{
-      data: Datasets;
-      contributorAliases?: readonly ContributorAliases[];
-    }> {
+    async function analyze(): Promise<DashboardPayload> {
       const tip = await resolveOptionalTip(repo, ref, controller.signal);
       throwIfAborted(controller.signal);
       lastCommit = tip;
       broadcaster.setStatus(
         report === null ? `Analyzing ${ref}...` : `Refreshing ${ref}...`,
       );
-      if (tip === undefined)
-        return { data: await buildDatasets(emptyHistory()) };
-
-      const history = await collectHistory(repo, store, {
-        ...historyOptions,
-        ref: tip,
-        signal: controller.signal,
-      });
-
-      let snapshots = 0;
+      const cacheable = await repo.isHistoryCacheable(controller.signal);
+      const shallow = await shallowState(repositoryPath, controller.signal);
+      const tagSnapshot = options.watch ? await tagsOf(repo) : undefined;
+      const cacheDirectory = await privateDashboardCache(
+        databasePath,
+        !!options.churn && !options.noCache && cacheable,
+      );
       let lastProgress = 0;
-      const tracked = (async function* () {
-        for await (const snapshot of history.snapshots) {
-          snapshots += 1;
-          const now = Date.now();
-          if (snapshots === 1 || now - lastProgress >= PROGRESS_INTERVAL_MS) {
-            lastProgress = now;
-            broadcaster.setStatus(
-              `Analyzed ${snapshots} ${snapshots === 1 ? "snapshot" : "snapshots"}`,
-            );
-          }
-          yield snapshot;
-        }
-      })();
-
-      const data = await buildDatasets({ ...history, snapshots: tracked });
+      const primary =
+        tip === undefined
+          ? { data: await buildDatasets(emptyHistory()) }
+          : await collectDashboard(repo, store, {
+              ...historyOptions,
+              root: repositoryPath,
+              anchorOid: tip,
+              signal: controller.signal,
+              churn: options.churn ?? false,
+              categorySurvival: options.categorySurvival ?? false,
+              ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
+              onSnapshot(count) {
+                const now = Date.now();
+                if (count === 1 || now - lastProgress >= PROGRESS_INTERVAL_MS) {
+                  lastProgress = now;
+                  broadcaster.setStatus(
+                    `Analyzed ${count} ${count === 1 ? "snapshot" : "snapshots"}`,
+                  );
+                }
+              },
+            });
+      const comparisonSnapshot = options.watch
+        ? await comparisonTips()
+        : undefined;
+      const repositories = await compareRepositories(
+        { ...primary, shallow },
+        {
+          ...historyOptions,
+          path: repositoryPath,
+          noCache: options.noCache,
+          database,
+          churn: options.churn ?? false,
+          categorySurvival: options.categorySurvival ?? false,
+        },
+        options.compareRepo ?? [],
+        controller.signal,
+      );
       throwIfAborted(controller.signal);
+      lastComparisonTips = comparisonSnapshot;
+      lastTags = tagSnapshot;
       return {
-        data,
-        contributorAliases: contributorAliasesFromCommits(
-          history.commits.values(),
-          controller.signal,
-        ),
+        ...primary,
+        ...(repositories === undefined ? {} : { repositories }),
       };
     }
 
@@ -310,8 +355,12 @@ export async function serve(options: ServeOptions): Promise<Server> {
         if (stopped) return;
         if (analysis !== undefined) continue;
         let tip: string | undefined;
+        let compared: string;
+        let tags: string;
         try {
           tip = await resolveOptionalTip(repo, ref, controller.signal);
+          compared = await comparisonTips();
+          tags = await tagsOf(repo);
         } catch (error) {
           if (stopped || controller.signal.aborted) return;
           broadcaster.fail(
@@ -319,7 +368,12 @@ export async function serve(options: ServeOptions): Promise<Server> {
           );
           continue;
         }
-        if (tip !== lastCommit) await startAnalysis();
+        if (
+          tip !== lastCommit ||
+          compared !== lastComparisonTips ||
+          tags !== lastTags
+        )
+          await startAnalysis();
       }
     }
 

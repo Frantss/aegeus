@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { run } from "@argix/runner";
 import { terminal } from "@argix/terminal/bun";
 import {
@@ -255,14 +255,16 @@ async function writeHtmlReport(
   command: ReportCommand,
   datasets: Datasets,
   aliases?: readonly import("../charts").ContributorAliases[],
+  extension?: import("../analysis/dashboard-contracts").DashboardExtension,
 ): Promise<void> {
   const { renderHtml } = await import("../report/html");
   const html = renderHtml(
     datasets,
-    command.path,
+    basename(resolve(command.path)),
     command.ref,
     command.theme,
     aliases,
+    extension,
   );
   await writeOutputFile(command.output, html);
 }
@@ -352,13 +354,54 @@ async function report(
   command: ReportCommand,
   signal: AbortSignal,
 ): Promise<number> {
-  const analysis = await computeAnalysis(
-    command,
-    signal,
-    command.format === "html" ||
-      (command.format === "png" &&
-        (command.chart === undefined || command.chart === "authors")),
-  );
+  if (
+    command.format === "png" &&
+    (command.compareRepo.length > 0 ||
+      command.churn ||
+      command.categorySurvival ||
+      command.extended)
+  ) {
+    throw new Error(
+      "Options --compare-repo, --churn, --category-survival and --extended require HTML output",
+    );
+  }
+  let extension:
+    import("../analysis/dashboard-contracts").DashboardExtension | undefined;
+  let analysis: Analysis;
+  if (command.format === "html") {
+    const { analyzeDashboardRepository, compareRepositories } =
+      await import("./dashboard");
+    const options = {
+      ...command,
+      churn: command.churn || command.extended,
+      categorySurvival: command.categorySurvival || command.extended,
+    };
+    const result = await analyzeDashboardRepository(options, signal);
+    const repositories = await compareRepositories(
+      result,
+      options,
+      command.compareRepo,
+      signal,
+    );
+    extension = {
+      ...(result.capabilities === undefined
+        ? {}
+        : { capabilities: result.capabilities }),
+      ...(repositories === undefined ? {} : { repositories }),
+    };
+    analysis = {
+      datasets: result.data,
+      commits: result.commits ?? 0,
+      snapshots: result.snapshots ?? 0,
+      contributorAliases: result.contributorAliases,
+    };
+  } else {
+    analysis = await computeAnalysis(
+      command,
+      signal,
+      command.chart === undefined || command.chart === "authors",
+    );
+  }
   throwIfAborted(signal);
 
   let note: string;
@@ -367,6 +410,7 @@ async function report(
       command,
       analysis.datasets,
       analysis.contributorAliases,
+      extension,
     );
     note = `Wrote report to ${command.output}`;
   } else {
@@ -438,6 +482,9 @@ async function serve(command: ServeCommand): Promise<number> {
       ...(command.database === undefined ? {} : { database: command.database }),
       noCache: command.noCache,
       theme: command.theme,
+      compareRepo: command.compareRepo,
+      churn: command.churn || command.extended,
+      categorySurvival: command.categorySurvival || command.extended,
     });
     stop = server.stop;
     return 0;
