@@ -25,7 +25,8 @@ export interface DashboardPayload extends DashboardExtension {
 }
 
 type BootResult =
-  { ok: true; payload: BootPayload } | { ok: false; message: string };
+  | { ok: true; payload: BootPayload }
+  | { ok: false; message: string };
 
 export function parseBootPayload(raw: string | null): BootResult {
   if (raw === null || raw.trim() === "") {

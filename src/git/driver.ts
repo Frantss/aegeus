@@ -17,7 +17,12 @@ export interface TreeEntry {
 }
 export interface Change {
   status:
-    "added" | "deleted" | "modified" | "typeChanged" | "renamed" | "copied";
+    | "added"
+    | "deleted"
+    | "modified"
+    | "typeChanged"
+    | "renamed"
+    | "copied";
   path: string;
   previousPath?: string;
 }

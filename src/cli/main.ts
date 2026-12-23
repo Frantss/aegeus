@@ -366,7 +366,8 @@ async function report(
     );
   }
   let extension:
-    import("../analysis/dashboard-contracts").DashboardExtension | undefined;
+    | import("../analysis/dashboard-contracts").DashboardExtension
+    | undefined;
   let analysis: Analysis;
   if (command.format === "html") {
     const { analyzeDashboardRepository, compareRepositories } =
