@@ -112,6 +112,32 @@ export function indexAtFraction(
   return best;
 }
 
+/**
+ * The snapshot a slider key moves to, or null for keys a slider ignores.
+ * Page keys jump a tenth of the history.
+ */
+export function snapshotForKey(
+  key: string,
+  index: number,
+  last: number,
+): number | null {
+  const page = Math.max(1, Math.round(last / 10));
+  const steps: Record<string, number> = {
+    ArrowLeft: -1,
+    ArrowDown: -1,
+    ArrowRight: 1,
+    ArrowUp: 1,
+    PageDown: -page,
+    PageUp: page,
+  };
+  let next: number;
+  if (key in steps) next = index + steps[key]!;
+  else if (key === "Home") next = 0;
+  else if (key === "End") next = last;
+  else return null;
+  return Math.min(last, Math.max(0, next));
+}
+
 export function totalLinesAt(data: Datasets, index: number): number {
   return data.authors.y.reduce((sum, row) => sum + (row[index] ?? 0), 0);
 }

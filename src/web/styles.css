@@ -767,6 +767,8 @@ main:focus {
 .strip-track {
   position: relative;
   height: 32px;
+  cursor: pointer;
+  touch-action: none;
 }
 
 .strip-plot {
@@ -791,74 +793,42 @@ main:focus {
   vector-effect: non-scaling-stroke;
 }
 
-.strip-range {
+.strip-handle {
   position: absolute;
-  inset: -6px 0;
-  width: 100%;
-  height: calc(100% + 12px);
-  margin: 0;
-  background: transparent;
-  pointer-events: none;
-  appearance: none;
-}
-
-.strip-range::-webkit-slider-runnable-track {
-  background: transparent;
-}
-
-.strip-range::-moz-range-track {
-  background: transparent;
-}
-
-.strip-range::-webkit-slider-thumb {
+  top: -6px;
+  bottom: -6px;
   width: 10px;
-  height: 44px;
+  margin-left: -5px;
   border-radius: 3px;
-  pointer-events: auto;
   cursor: ew-resize;
-  appearance: none;
+  touch-action: none;
 }
 
-.strip-range::-moz-range-thumb {
-  width: 10px;
-  height: 44px;
-  border-radius: 3px;
-  pointer-events: auto;
-  cursor: ew-resize;
+.strip-handle::before {
+  content: "";
+  position: absolute;
+  inset: 0 -12px;
 }
 
-.strip-range-selected::-webkit-slider-thumb {
+.strip-handle-selected {
+  z-index: 2;
   border: 1.5px solid var(--accent);
   background: var(--accent);
 }
 
-.strip-range-selected::-moz-range-thumb {
-  border: 1.5px solid var(--accent);
-  background: var(--accent);
-}
-
-.strip-range-compare::-webkit-slider-thumb {
+.strip-handle-compare {
+  z-index: 1;
   border: 1.5px solid var(--ink-soft);
   background: var(--surface);
 }
 
-.strip-range-compare::-moz-range-thumb {
-  border: 1.5px solid var(--ink-soft);
-  background: var(--surface);
-}
-
-.strip-range:focus-visible {
-  outline: none;
-}
-
-.strip-range:focus-visible::-webkit-slider-thumb {
+.strip-handle:focus-visible {
   outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 
-.strip-range:focus-visible::-moz-range-thumb {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
+.strip-handle[aria-disabled="true"] {
+  cursor: default;
 }
 
 .breakdowns {

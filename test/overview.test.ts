@@ -15,6 +15,7 @@ import {
   repositoryName,
   sampleSeries,
   shortLabel,
+  snapshotForKey,
   snapshotTimes,
   survivalAt,
   timeFraction,
@@ -236,4 +237,16 @@ test("percentChange is relative to the earlier value", () => {
   expect(percentChange(150, 100)).toBe(50);
   expect(percentChange(75, 100)).toBe(-25);
   expect(percentChange(5, 0)).toBeNull();
+});
+
+test("snapshotForKey steps, jumps and stays inside the history", () => {
+  expect(snapshotForKey("ArrowRight", 3, 99)).toBe(4);
+  expect(snapshotForKey("ArrowDown", 3, 99)).toBe(2);
+  expect(snapshotForKey("PageUp", 3, 99)).toBe(13);
+  expect(snapshotForKey("PageDown", 3, 99)).toBe(0);
+  expect(snapshotForKey("Home", 50, 99)).toBe(0);
+  expect(snapshotForKey("End", 3, 99)).toBe(99);
+  expect(snapshotForKey("ArrowRight", 99, 99)).toBe(99);
+  expect(snapshotForKey("PageUp", 0, 3)).toBe(1);
+  expect(snapshotForKey("Enter", 3, 99)).toBeNull();
 });

@@ -14,8 +14,8 @@ import { useElementWidth } from "./components";
 import { formatCount, formatDate } from "./data";
 import {
   indexAtFraction,
-  sampleSeries,
   shortLabel,
+  snapshotForKey,
   timeFraction,
   totalLinesAt,
 } from "./overview";
@@ -112,20 +112,11 @@ export function TimeChart(props: TimeChartProps) {
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    const steps: Record<string, number> = {
-      ArrowLeft: -1,
-      ArrowDown: -1,
-      ArrowRight: 1,
-      ArrowUp: 1,
-    };
-    let next: number;
-    if (event.key in steps) next = props.selected + steps[event.key]!;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = last();
-    else return;
+    const next = snapshotForKey(event.key, props.selected, last());
+    if (next === null) return;
     event.preventDefault();
     setHover(null);
-    props.onSelect(Math.min(last(), Math.max(0, next)));
+    props.onSelect(next);
   }
 
   return (
@@ -212,6 +203,11 @@ export function TimeChart(props: TimeChartProps) {
       <TimeStrip
         data={props.source}
         stamps={props.stamps}
+        times={props.times}
+        inset={{
+          left: (area().plotLeft / width()) * 100,
+          right: ((width() - area().plotRight) / width()) * 100,
+        }}
         selected={props.selected}
         compare={props.compare}
         onSelect={props.onSelect}
@@ -224,39 +220,103 @@ export function TimeChart(props: TimeChartProps) {
 interface TimeStripProps {
   data: Datasets;
   stamps: readonly string[];
+  times: readonly (number | null)[];
+  /** Horizontal space left of and right of the chart's plot, in percent, so the strip lines up with it. */
+  inset: { left: number; right: number };
   selected: number;
   compare: number;
   onSelect: (index: number) => void;
   onCompare: (index: number) => void;
 }
 
-/** Total lines per snapshot with two handles: the comparison and the selected snapshot. */
+/**
+ * Total lines per snapshot with two handles: the comparison and the selected
+ * snapshot. Snapshots sit at their time, like on the chart above.
+ */
 function TimeStrip(props: TimeStripProps) {
+  let track: HTMLDivElement | undefined;
   const last = () => Math.max(0, props.stamps.length - 1);
+  const at = (index: number) => timeFraction(props.times, index) * 100;
   const path = createMemo(() => {
-    const values = sampleSeries(
-      props.stamps.length,
-      (index) => totalLinesAt(props.data, index),
-      120,
-    );
+    const count = props.stamps.length;
+    if (count === 0) return "";
+    const step = Math.max(1, Math.ceil(count / 240));
+    const indexes: number[] = [];
+    for (let index = 0; index < count; index += step) indexes.push(index);
+    if (indexes[indexes.length - 1] !== count - 1) indexes.push(count - 1);
+    const values = indexes.map((index) => totalLinesAt(props.data, index));
     const maximum = Math.max(1, ...values);
-    return values
+    return indexes
       .map(
-        (value, index) =>
-          `${index === 0 ? "M" : "L"}${values.length === 1 ? 500 : ((index * 1000) / (values.length - 1)).toFixed(1)} ${(100 - (value / maximum) * 92).toFixed(1)}`,
+        (index, position) =>
+          `${position === 0 ? "M" : "L"}${(at(index) * 10).toFixed(1)} ${(100 - (values[position]! / maximum) * 92).toFixed(1)}`,
       )
       .join(" ");
   });
-  const percent = (index: number) =>
-    last() === 0 ? 100 : (index / last()) * 100;
+
+  function indexAt(clientX: number): number {
+    const rect = track?.getBoundingClientRect();
+    if (rect === undefined || rect.width <= 0) return props.selected;
+    const fraction = (clientX - rect.left) / rect.width;
+    return indexAtFraction(props.times, Math.min(1, Math.max(0, fraction)));
+  }
+
+  const handle = (
+    kind: "compare" | "selected",
+    label: string,
+    value: () => number,
+    move: (index: number) => void,
+  ) => (
+    <div
+      class={`strip-handle strip-handle-${kind}`}
+      role="slider"
+      tabindex={last() === 0 ? -1 : 0}
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={last()}
+      aria-valuenow={value()}
+      aria-valuetext={formatDate(props.stamps[value()])}
+      aria-disabled={last() === 0 ? "true" : undefined}
+      style={{ left: `${at(value())}%` }}
+      onKeyDown={(event) => {
+        const next = snapshotForKey(event.key, value(), last());
+        if (next === null) return;
+        event.preventDefault();
+        move(next);
+      }}
+      onPointerDown={(event) => {
+        if (last() === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.focus();
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId))
+          move(indexAt(event.clientX));
+      }}
+    />
+  );
 
   return (
-    <div class="strip">
+    <div
+      class="strip"
+      style={{
+        "padding-left": `${props.inset.left}%`,
+        "padding-right": `${props.inset.right}%`,
+      }}
+    >
       <p class="sr-only" id="chart-selection" aria-live="polite">
         Selected {formatDate(props.stamps[props.selected])}, compared with{" "}
         {formatDate(props.stamps[props.compare])}.
       </p>
-      <div class="strip-track">
+      <div
+        class="strip-track"
+        ref={(element) => (track = element)}
+        onPointerDown={(event) => {
+          if (last() > 0) props.onSelect(indexAt(event.clientX));
+        }}
+      >
         <svg
           class="strip-plot"
           viewBox="0 0 1000 100"
@@ -265,43 +325,26 @@ function TimeStrip(props: TimeStripProps) {
         >
           <rect
             class="strip-band"
-            x={percent(props.compare) * 10}
+            x={at(props.compare) * 10}
             y="0"
-            width={Math.max(
-              0,
-              (percent(props.selected) - percent(props.compare)) * 10,
-            )}
+            width={Math.max(0, (at(props.selected) - at(props.compare)) * 10)}
             height="100"
           />
           <path class="strip-area" d={`${path()} L1000 100 L0 100 Z`} />
           <path class="strip-line" d={path()} />
         </svg>
-        <input
-          class="strip-range strip-range-compare"
-          type="range"
-          min="0"
-          max={last()}
-          step="1"
-          value={props.compare}
-          aria-label="Comparison snapshot"
-          aria-valuetext={formatDate(props.stamps[props.compare])}
-          disabled={last() === 0}
-          onInput={(event) =>
-            props.onCompare(Number(event.currentTarget.value))
-          }
-        />
-        <input
-          class="strip-range strip-range-selected"
-          type="range"
-          min="0"
-          max={last()}
-          step="1"
-          value={props.selected}
-          aria-label="Selected snapshot"
-          aria-valuetext={formatDate(props.stamps[props.selected])}
-          disabled={last() === 0}
-          onInput={(event) => props.onSelect(Number(event.currentTarget.value))}
-        />
+        {handle(
+          "compare",
+          "Comparison snapshot",
+          () => props.compare,
+          props.onCompare,
+        )}
+        {handle(
+          "selected",
+          "Selected snapshot",
+          () => props.selected,
+          props.onSelect,
+        )}
       </div>
     </div>
   );
