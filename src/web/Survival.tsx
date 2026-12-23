@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
 import {
   chartPlotArea,
@@ -9,6 +9,13 @@ import {
   type ChartOptions,
   type ThemeName,
 } from "../charts";
+import {
+  ChartCursor,
+  ChartDot,
+  ChartReadout,
+  useChartHover,
+  type ReadoutContent,
+} from "./chart-hover";
 import { useElementWidth } from "./components";
 import { chartHeight } from "./MainChart";
 import {
@@ -23,7 +30,6 @@ const MONTH = 1 / 12;
 /** The survival curve with a readout that follows the pointer or the arrow keys. */
 export function SurvivalPanel(props: { data: Datasets; theme: ThemeName }) {
   const [width, measure] = useElementWidth(880);
-  const [cursor, setCursor] = createSignal<number | null>(null);
   const height = () => chartHeight(width());
   const curve = createMemo(() => sortedCurve(props.data));
   const lastYears = () => curve()[curve().length - 1]?.years ?? 0;
@@ -51,7 +57,8 @@ export function SurvivalPanel(props: { data: Datasets; theme: ThemeName }) {
     return {
       left: `${(x / width()) * 100}%`,
       top: `${(y / height()) * 100}%`,
-      x: (x / width()) * 100,
+      px: x,
+      py: y,
     };
   };
 
@@ -62,22 +69,6 @@ export function SurvivalPanel(props: { data: Datasets; theme: ThemeName }) {
     return {
       ...position(years, 50),
       label: `Half gone at ${formatDuration(years)}`,
-    };
-  });
-
-  const readout = createMemo(() => {
-    const years = cursor();
-    if (years === null) return null;
-    const percent = survivalPercentAt(curve(), years);
-    if (percent === null) return null;
-    const plot = area();
-    return {
-      ...position(years, percent),
-      markerTop: `${(plot.plotTop / height()) * 100}%`,
-      markerBottom: `${((height() - plot.plotBottom) / height()) * 100}%`,
-      after:
-        years < MONTH / 2 ? "When added" : `After ${formatDuration(years)}`,
-      percent: `${Math.round(percent)}%`,
     };
   });
 
@@ -95,35 +86,46 @@ export function SurvivalPanel(props: { data: Datasets; theme: ThemeName }) {
     return rows;
   });
 
-  function yearsAt(clientX: number, element: HTMLElement): number {
-    const rect = element.getBoundingClientRect();
-    const scale = rect.width > 0 ? width() / rect.width : 1;
-    const plot = area();
-    const fraction =
-      ((clientX - rect.left) * scale - plot.plotLeft) /
-      Math.max(1, plot.plotRight - plot.plotLeft);
-    const years = fraction * survivalYearsAxis(curve());
-    return Math.min(lastYears(), Math.max(0, years));
-  }
+  const clampYears = (years: number) =>
+    Math.min(lastYears(), Math.max(0, years));
+  const hover = useChartHover<number>({
+    pick: (x) => {
+      const plot = area();
+      const fraction =
+        (x - plot.plotLeft) / Math.max(1, plot.plotRight - plot.plotLeft);
+      return clampYears(fraction * survivalYearsAxis(curve()));
+    },
+    step: (current, key) => {
+      const now = current ?? half() ?? 0;
+      const moves: Record<string, number> = {
+        ArrowRight: now + MONTH,
+        ArrowUp: now + MONTH,
+        ArrowLeft: now - MONTH,
+        ArrowDown: now - MONTH,
+        PageUp: now + 1,
+        PageDown: now - 1,
+        Home: 0,
+        End: lastYears(),
+      };
+      return key in moves ? clampYears(moves[key]!) : undefined;
+    },
+    start: () => half() ?? 0,
+  });
 
-  function onKeyDown(event: KeyboardEvent) {
-    const current = cursor() ?? half() ?? 0;
-    let next: number;
-    if (event.key === "ArrowRight" || event.key === "ArrowUp")
-      next = current + MONTH;
-    else if (event.key === "ArrowLeft" || event.key === "ArrowDown")
-      next = current - MONTH;
-    else if (event.key === "PageUp") next = current + 1;
-    else if (event.key === "PageDown") next = current - 1;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = lastYears();
-    else if (event.key === "Escape") {
-      setCursor(null);
-      return;
-    } else return;
-    event.preventDefault();
-    setCursor(Math.min(lastYears(), Math.max(0, next)));
-  }
+  const readout = createMemo((): ReadoutContent | null => {
+    const years = hover.active();
+    if (years === null) return null;
+    const percent = survivalPercentAt(curve(), years);
+    if (percent === null) return null;
+    const point = position(years, percent);
+    return {
+      title:
+        years < MONTH / 2 ? "When added" : `After ${formatDuration(years)}`,
+      rows: [{ label: "Still present", value: `${percent.toFixed(1)}%` }],
+      x: point.px,
+      y: point.py,
+    };
+  });
 
   return (
     <Show
@@ -132,18 +134,19 @@ export function SurvivalPanel(props: { data: Datasets; theme: ThemeName }) {
     >
       <div
         class="chart-host"
-        ref={measure}
+        ref={(element) => {
+          measure(element);
+          hover.host(element);
+        }}
         style={{ height: `${height()}px` }}
         tabindex="0"
         aria-label="Share of lines still present after each year. Left and right arrow keys move by a month."
-        aria-describedby="survival-reading"
-        onPointerMove={(event) =>
-          setCursor(yearsAt(event.clientX, event.currentTarget))
-        }
-        onPointerLeave={() => setCursor(null)}
-        onFocus={() => setCursor(cursor() ?? half() ?? 0)}
-        onBlur={() => setCursor(null)}
-        onKeyDown={onKeyDown}
+        onPointerMove={hover.handlers.onPointerMove}
+        onPointerDown={hover.handlers.onPointerDown}
+        onPointerLeave={hover.handlers.onPointerLeave}
+        onKeyDown={hover.handlers.onKeyDown}
+        onFocusIn={hover.handlers.onFocusIn}
+        onFocusOut={hover.handlers.onFocusOut}
       >
         <div class="chart-svg" innerHTML={markup()} />
         <Show when={halfPoint()}>
@@ -167,43 +170,24 @@ export function SurvivalPanel(props: { data: Datasets; theme: ThemeName }) {
           )}
         </Show>
         <Show when={readout()}>
-          {(box) => (
+          {(content) => (
             <>
-              <span
-                class="marker marker-hover"
-                style={{
-                  left: box().left,
-                  top: box().markerTop,
-                  bottom: box().markerBottom,
-                }}
-                aria-hidden="true"
+              <ChartCursor
+                x={content().x}
+                top={area().plotTop}
+                bottom={area().plotBottom}
               />
-              <span
-                class="cursor-dot"
-                style={{ left: box().left, top: box().top }}
-                aria-hidden="true"
-              />
-              <div
-                class="readout"
-                data-side={box().x > 50 ? "left" : "right"}
-                style={{ left: box().left, top: box().markerTop }}
-                aria-hidden="true"
-              >
-                <p class="readout-date">{box().after}</p>
-                <p class="readout-row">
-                  <span class="readout-label">Still present</span>
-                  <span class="readout-value">{box().percent}</span>
-                </p>
-              </div>
+              <ChartDot x={content().x} y={content().y} />
             </>
           )}
         </Show>
+        <ChartReadout
+          content={readout()}
+          width={width()}
+          height={height()}
+          announce={hover.fromKeyboard()}
+        />
       </div>
-      <p class="sr-only" id="survival-reading" aria-live="polite">
-        {readout() === null
-          ? ""
-          : `${readout()!.after}, ${readout()!.percent} of lines are still present.`}
-      </p>
       <Show when={stats().length > 0}>
         <dl class="survival-stats">
           <For each={stats()}>
