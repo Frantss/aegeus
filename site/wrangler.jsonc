@@ -1,0 +1,8 @@
+{
+  "name": "aegeus",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "aegeus.frantss.uy", "custom_domain": true }],
+  "assets": { "directory": "./dist/client" },
+}

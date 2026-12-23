@@ -1,4 +1,5 @@
 .tanstack/
 .vite/
 .output/
+.wrangler/
 src/routeTree.gen.ts
