@@ -18,8 +18,11 @@ const SHARED_FIELDS = {
   description:
     "Repository intelligence: how code survives and changes over time.",
   license: rootPackage.license,
-  homepage: "https://github.com/Frantss/aegeus#readme",
-  repository: { type: "git", url: "git+https://github.com/Frantss/aegeus.git" },
+  homepage: "https://source.tanstack.com/@frantss/aegeus#readme",
+  repository: {
+    type: "git",
+    url: "git+https://source.tanstack.com/@frantss/aegeus.git",
+  },
 };
 
 async function writePackage(
