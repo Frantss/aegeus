@@ -87,10 +87,6 @@
   margin: 10px 0;
   overflow: visible;
 }
-.repo-comparison__chart text {
-  fill: var(--ink-soft);
-  font-size: 10px;
-}
 .repo-comparison__chart circle {
   cursor: crosshair;
 }
@@ -101,8 +97,5 @@
 @media (max-width: 600px) {
   .repo-comparison {
     padding: 16px;
-  }
-  .repo-comparison__chart text {
-    font-size: 13px;
   }
 }

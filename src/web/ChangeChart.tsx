@@ -8,6 +8,7 @@ import {
   turnoverIntervals,
   type TurnoverGranularity,
 } from "./change-data";
+import { useElementWidth } from "./components";
 import "./change-chart.css";
 
 interface ChangeChartProps {
@@ -79,7 +80,8 @@ export function ChangeChart(props: ChangeChartProps) {
     ),
   );
   const y = (value: number) => 140 - (value / limit()) * 115;
-  const width = () => Math.max(700, rows().length * 24);
+  const [visibleWidth, measure] = useElementWidth(700);
+  const width = () => Math.max(visibleWidth(), rows().length * 24);
   const pitch = () => (width() - 60) / Math.max(1, rows().length);
   const x = (index: number) => 50 + index * pitch();
   const netPaths = createMemo(() => {
@@ -194,9 +196,9 @@ export function ChangeChart(props: ChangeChartProps) {
               ? "Added · Deleted · Net"
               : "Lost by origin (% of prior lines)"}
           </div>
-          <div class="change-scroll">
+          <div class="change-scroll" ref={measure}>
             <svg
-              class="change-plot"
+              class="change-plot chart-plot"
               style={{ "min-width": `${width()}px` }}
               viewBox={`0 0 ${width()} 290`}
               role="application"
@@ -229,12 +231,12 @@ export function ChangeChart(props: ChangeChartProps) {
                 y2="140"
                 class="change-zero"
               />
-              <text x="45" y="29" text-anchor="end" class="change-axis">
+              <text x="45" y="29" text-anchor="end">
                 {mode() === "turnover"
                   ? `${limit().toFixed(1)}%`
                   : count(limit())}
               </text>
-              <text x="45" y="144" text-anchor="end" class="change-axis">
+              <text x="45" y="144" text-anchor="end">
                 0
               </text>
               <For each={rows()}>
@@ -268,7 +270,6 @@ export function ChangeChart(props: ChangeChartProps) {
                         x={x(index()) + pitch() / 2}
                         y="278"
                         text-anchor="middle"
-                        class="change-axis"
                       >
                         {row.label}
                       </text>

@@ -691,6 +691,13 @@ select {
   pointer-events: none;
 }
 
+/* Axis text in interactive charts drawn at their measured width. */
+.chart-plot text {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .marker {
   position: absolute;
   width: 0;

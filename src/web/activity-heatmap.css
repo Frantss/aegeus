@@ -81,8 +81,8 @@
   width: var(--activity-size);
   height: var(--activity-size);
   padding: 0;
-  border: 1px solid var(--rule-strong);
-  border-radius: 2px;
+  border: 0;
+  border-radius: 3px;
   background: var(--chip);
   cursor: pointer;
 }
@@ -104,15 +104,12 @@
     var(--surface) 0 4px,
     var(--rule-strong) 4px 5px
   );
-}
-.activity-view :focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
-  position: relative;
-  z-index: 2;
+  box-shadow: inset 0 0 0 1px var(--rule);
 }
 .activity-cell:focus-visible {
-  outline-offset: -2px;
+  position: relative;
+  z-index: 2;
+  outline-offset: 1px;
 }
 .activity-detail {
   height: 3em;

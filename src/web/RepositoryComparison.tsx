@@ -15,12 +15,15 @@ import {
   selectionDifferences,
   type ComparisonMetric,
 } from "./repository-comparison-data";
+import { useElementWidth } from "./components";
 import "./repository-comparison.css";
 
 export function RepositoryComparison(props: {
   repositories: readonly RepositoryReport[];
   theme: ThemeName;
 }) {
+  const [width, measure] = useElementWidth(780);
+  const plotRight = () => Math.max(100, width() - 20);
   const [alignment, setAlignment] =
     createSignal<RepositoryAlignment>("calendar");
   const [scale, setScale] = createSignal<RepositoryScale>("absolute");
@@ -47,7 +50,9 @@ export function RepositoryComparison(props: {
       : Math.max(1, ...samples().map((sample) => sample.value)),
   );
   const x = (value: number) =>
-    50 + ((value - domain()[0]) / (domain()[1] - domain()[0] || 1)) * 710;
+    50 +
+    ((value - domain()[0]) / (domain()[1] - domain()[0] || 1)) *
+      (plotRight() - 50);
   const y = (value: number) => 220 - (value / maximum()) * 190;
   const value = (raw: number, peak: number | null) =>
     scale() === "absolute" ? raw : peak ? (raw / peak) * 100 : 0;
@@ -196,88 +201,94 @@ export function RepositoryComparison(props: {
             )}
           </For>
         </div>
-        <svg
-          class="repo-comparison__chart"
-          viewBox="0 0 780 250"
-          role="img"
-          aria-label={`${metric() === "lines" ? "Lines" : "Authors with surviving lines"} by ${alignment() === "calendar" ? "calendar date" : "days since first sample"}`}
-        >
-          <For each={[0, 0.5, 1]}>
-            {(fraction) => (
-              <g>
-                <line
-                  x1="50"
-                  x2="760"
-                  y1={y(maximum() * fraction)}
-                  y2={y(maximum() * fraction)}
-                  stroke="var(--rule)"
-                />
-                <text x="44" y={y(maximum() * fraction) + 4} text-anchor="end">
-                  {Math.round(maximum() * fraction).toLocaleString()}
-                  {scale() === "observed-peak" ? "%" : ""}
-                </text>
-              </g>
-            )}
-          </For>
-          <text x="50" y="242" text-anchor="start">
-            {endpoint(domain()[0])}
-          </text>
-          <text x="760" y="242" text-anchor="end">
-            {endpoint(domain()[1])}
-          </text>
-          <For each={series()}>
-            {(entry, index) => (
-              <Show when={!(scale() === "observed-peak" && !entry.peak)}>
-                <For each={segments(entry.samples)}>
-                  {(segment) => (
-                    <polyline
-                      fill="none"
-                      stroke={color(index())}
-                      stroke-width="2"
-                      stroke-dasharray={
-                        index() % 3 === 1
-                          ? "6 3"
-                          : index() % 3 === 2
-                            ? "2 3"
-                            : undefined
-                      }
-                      points={segment
-                        .map(
-                          (sample) =>
-                            `${x(sample.x)},${y(value(sample.value, entry.peak))}`,
-                        )
-                        .join(" ")}
-                    />
-                  )}
-                </For>
-                <For each={entry.samples}>
-                  {(sample) => (
-                    <circle
-                      cx={x(sample.x)}
-                      cy={y(value(sample.value, entry.peak))}
-                      r="3"
-                      fill={color(index())}
-                      onPointerEnter={() =>
-                        setSelected(
-                          comparisonSampleKey(
-                            entry.report.id,
-                            metric(),
-                            sample,
-                          ),
-                        )
-                      }
-                    >
-                      <title>
-                        {entry.report.label}: {date(sample.time)},{" "}
-                        {sample.value.toLocaleString()}
-                      </title>
-                    </circle>
-                  )}
-                </For>
-              </Show>
-            )}
-          </For>
-        </svg>
+        <div ref={measure}>
+          <svg
+            class="repo-comparison__chart chart-plot"
+            viewBox={`0 0 ${width()} 250`}
+            role="img"
+            aria-label={`${metric() === "lines" ? "Lines" : "Authors with surviving lines"} by ${alignment() === "calendar" ? "calendar date" : "days since first sample"}`}
+          >
+            <For each={[0, 0.5, 1]}>
+              {(fraction) => (
+                <g>
+                  <line
+                    x1="50"
+                    x2={plotRight()}
+                    y1={y(maximum() * fraction)}
+                    y2={y(maximum() * fraction)}
+                    stroke="var(--rule)"
+                  />
+                  <text
+                    x="44"
+                    y={y(maximum() * fraction) + 4}
+                    text-anchor="end"
+                  >
+                    {Math.round(maximum() * fraction).toLocaleString()}
+                    {scale() === "observed-peak" ? "%" : ""}
+                  </text>
+                </g>
+              )}
+            </For>
+            <text x="50" y="242" text-anchor="start">
+              {endpoint(domain()[0])}
+            </text>
+            <text x={plotRight()} y="242" text-anchor="end">
+              {endpoint(domain()[1])}
+            </text>
+            <For each={series()}>
+              {(entry, index) => (
+                <Show when={!(scale() === "observed-peak" && !entry.peak)}>
+                  <For each={segments(entry.samples)}>
+                    {(segment) => (
+                      <polyline
+                        fill="none"
+                        stroke={color(index())}
+                        stroke-width="2"
+                        stroke-dasharray={
+                          index() % 3 === 1
+                            ? "6 3"
+                            : index() % 3 === 2
+                              ? "2 3"
+                              : undefined
+                        }
+                        points={segment
+                          .map(
+                            (sample) =>
+                              `${x(sample.x)},${y(value(sample.value, entry.peak))}`,
+                          )
+                          .join(" ")}
+                      />
+                    )}
+                  </For>
+                  <For each={entry.samples}>
+                    {(sample) => (
+                      <circle
+                        cx={x(sample.x)}
+                        cy={y(value(sample.value, entry.peak))}
+                        r="2.5"
+                        fill={color(index())}
+                        onPointerEnter={() =>
+                          setSelected(
+                            comparisonSampleKey(
+                              entry.report.id,
+                              metric(),
+                              sample,
+                            ),
+                          )
+                        }
+                      >
+                        <title>
+                          {entry.report.label}: {date(sample.time)},{" "}
+                          {sample.value.toLocaleString()}
+                        </title>
+                      </circle>
+                    )}
+                  </For>
+                </Show>
+              )}
+            </For>
+          </svg>
+        </div>
         <label class="field repo-comparison__sample">
           Inspect an actual sample
           <select

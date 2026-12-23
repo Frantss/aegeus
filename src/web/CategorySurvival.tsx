@@ -20,6 +20,7 @@ import {
   sampleAt,
   stepPoints,
 } from "./category-survival";
+import { useElementWidth } from "./components";
 import "./category-survival.css";
 
 const titles: Record<CategoryKind, string> = {
@@ -33,6 +34,8 @@ export function CategorySurvival(props: {
   origins: readonly CategoryOrigins[];
   theme: ThemeName;
 }) {
+  const [width, measure] = useElementWidth(900);
+  const plotRight = () => Math.max(100, width() - 30);
   const [kind, setKind] = createSignal<CategoryKind | null>(null);
   const [choices, setChoices] = createSignal<[string, string] | null>(null);
   const [cursor, setCursor] = createSignal<number | null>(null);
@@ -80,7 +83,9 @@ export function CategorySurvival(props: {
   };
   const x = (years: number) => {
     const bounds = range()!;
-    return 50 + ((years - bounds[0]) / (bounds[1] - bounds[0])) * 820;
+    return (
+      50 + ((years - bounds[0]) / (bounds[1] - bounds[0])) * (plotRight() - 50)
+    );
   };
   const maximum = () => chartMaximum(selected());
   const y = (percent: number) => 265 - (percent / maximum()) * 240;
@@ -98,7 +103,8 @@ export function CategorySurvival(props: {
     const bounds = range();
     if (!bounds || rect.width === 0) return;
     const fraction =
-      (((event.clientX - rect.left) / rect.width) * 900 - 50) / 820;
+      (((event.clientX - rect.left) / rect.width) * width() - 50) /
+      (plotRight() - 50);
     setCursor(
       bounds[0] + Math.max(0, Math.min(1, fraction)) * (bounds[1] - bounds[0]),
     );
@@ -115,7 +121,11 @@ export function CategorySurvival(props: {
   };
 
   return (
-    <section class="category-survival" aria-label="Code longevity by category">
+    <section
+      class="category-survival"
+      aria-label="Code longevity by category"
+      ref={measure}
+    >
       <div class="category-survival-controls">
         <label class="field">
           Category{" "}
@@ -187,8 +197,8 @@ export function CategorySurvival(props: {
               </For>
             </div>
             <svg
-              class="category-survival-chart"
-              viewBox="0 0 900 300"
+              class="category-survival-chart chart-plot"
+              viewBox={`0 0 ${width()} 300`}
               role="slider"
               tabindex="0"
               aria-label="Elapsed age, use arrow keys to move by one month"
@@ -216,7 +226,7 @@ export function CategorySurvival(props: {
                   <g>
                     <line
                       x1="50"
-                      x2="870"
+                      x2={plotRight()}
                       y1={y(tick * maximum())}
                       y2={y(tick * maximum())}
                       stroke={theme().chart.grid}
@@ -238,7 +248,8 @@ export function CategorySurvival(props: {
                     points={path(item.points)}
                     fill="none"
                     stroke={color(item.label)}
-                    stroke-width="2.5"
+                    stroke-width="2"
+                    stroke-linejoin="round"
                   />
                 )}
               </For>
@@ -264,7 +275,7 @@ export function CategorySurvival(props: {
                 {formatDuration(bounds()[0])}
               </text>
               <text
-                x="870"
+                x={plotRight()}
                 y="290"
                 text-anchor="end"
                 fill={theme().chart.bodyInk}
