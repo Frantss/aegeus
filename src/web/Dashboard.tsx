@@ -24,15 +24,24 @@ import { exportChartPng } from "./exportPng";
 import { Overview } from "./OverviewCard";
 import { ChangeChart } from "./ChangeChart";
 import { RepositoryComparison } from "./RepositoryComparison";
-import { playbackNext, playbackStart, reconcileSnapshot } from "./playback";
+import {
+  advancePlayhead,
+  playbackStart,
+  reconcileSnapshot,
+  runFrames,
+  snapshotAtPosition,
+} from "./playback";
 import "./dashboard-integration.css";
 import {
   COMPARE_PERIODS,
   compareIndexFor,
   DEFAULT_COMPARE_PERIOD,
+  indexAtFraction,
   periodInHistory,
   repositoryName,
+  snapshotForKey,
   snapshotTimes,
+  timeFraction,
   type ComparePeriod,
 } from "./overview";
 
@@ -165,6 +174,10 @@ function DashboardContent(props: DashboardProps) {
   const stamps = createMemo(() => timelineOf(props.data));
   const times = createMemo(() => snapshotTimes(stamps()));
   const last = () => stamps().length - 1;
+  /** Each snapshot's place on the time axis, from 0 to 1. */
+  const positions = createMemo(() =>
+    stamps().map((_, index) => timeFraction(times(), index)),
+  );
 
   const [selectedCursor, setSelectedCursor] = createSignal<string | "latest">(
     "latest",
@@ -177,6 +190,8 @@ function DashboardContent(props: DashboardProps) {
   const [exportStatus, setExportStatus] = createSignal("");
   const [playing, setPlaying] = createSignal(false);
   const [speed, setSpeed] = createSignal(1);
+  /** Where playback is on the time axis while playing; null when stopped. */
+  const [playhead, setPlayhead] = createSignal<number | null>(null);
   const [view, setView] = createSignal("overview");
   const available = <T,>(
     capability:
@@ -238,18 +253,46 @@ function DashboardContent(props: DashboardProps) {
     }
   });
 
-  createEffect(
-    () => [playing(), speed()] as const,
-    ([running, rate]) => {
-      if (!running) return;
-      const timer = setInterval(() => {
-        const next = playbackNext(selected(), last());
-        moveTo(next.index);
-        if (next.finished) setPlaying(false);
-      }, 1000 / rate);
-      return () => clearInterval(timer);
-    },
-  );
+  /** The snapshot playback starts from; set just before playing begins. */
+  let playStart = 0;
+
+  /** The playhead between snapshots while playing, else the selected snapshot. */
+  const position = () => {
+    const moving = playing() ? playhead() : null;
+    return moving ?? positions()[selected()] ?? 0;
+  };
+
+  createEffect(playing, (running) => {
+    if (!running) return;
+    const reduced =
+      typeof matchMedia === "function" &&
+      matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let current = playStart;
+    let at = positions()[current] ?? 0;
+    const stop = runFrames(
+      (elapsed) => {
+        const next = advancePlayhead(at, elapsed, last(), speed());
+        at = next.position;
+        const index = snapshotAtPosition(positions(), at);
+        if (index !== current) {
+          current = index;
+          moveTo(index);
+        }
+        setPlayhead(reduced ? (positions()[index] ?? at) : at);
+        if (!next.finished) return true;
+        setPlaying(false);
+        return false;
+      },
+      {
+        request: (callback) => requestAnimationFrame(callback),
+        cancel: (handle) => cancelAnimationFrame(handle),
+      },
+    );
+    return () => {
+      stop();
+      setPlayhead(null);
+    };
+  });
   onSettled(() => {
     const visibility = () => {
       if (document.hidden) setPlaying(false);
@@ -265,6 +308,7 @@ function DashboardContent(props: DashboardProps) {
     }
     const start = playbackStart(selected(), last());
     if (start === null || document.hidden) return;
+    playStart = start;
     moveTo(start);
     setPlaying(true);
   }
@@ -492,11 +536,25 @@ function DashboardContent(props: DashboardProps) {
               <input
                 type="range"
                 min="0"
-                max={Math.max(0, last())}
-                value={selected()}
+                max="1000"
+                step="any"
+                value={position() * 1000}
                 disabled={last() < 1}
                 aria-valuetext={formatDate(stamps()[selected()])}
-                onInput={(event) => select(Number(event.currentTarget.value))}
+                onInput={(event) =>
+                  select(
+                    indexAtFraction(
+                      times(),
+                      Number(event.currentTarget.value) / 1000,
+                    ),
+                  )
+                }
+                onKeyDown={(event) => {
+                  const next = snapshotForKey(event.key, selected(), last());
+                  if (next === null) return;
+                  event.preventDefault();
+                  select(next);
+                }}
               />{" "}
               <span class="playback-date">
                 {formatDate(stamps()[selected()])}
@@ -517,6 +575,7 @@ function DashboardContent(props: DashboardProps) {
             stamps={stamps()}
             times={times()}
             selected={selected()}
+            position={position()}
             compare={compare()}
             compareDate={compareDate()}
             mode={mode()}

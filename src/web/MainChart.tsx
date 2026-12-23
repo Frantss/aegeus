@@ -50,6 +50,8 @@ interface TimeChartProps {
   stamps: readonly string[];
   times: readonly (number | null)[];
   selected: number;
+  /** Where the selected snapshot or the moving playhead sits, 0 to 1 on the time axis. */
+  position?: number;
   compare: number;
   onSelect: (index: number) => void;
   onCompare: (index: number) => void;
@@ -190,7 +192,9 @@ export function TimeChart(props: TimeChartProps) {
         </Show>
         <span
           class="marker marker-selected"
-          style={marker(timeFraction(props.times, props.selected))}
+          style={marker(
+            props.position ?? timeFraction(props.times, props.selected),
+          )}
           aria-hidden="true"
         />
         <Show when={readout()}>
@@ -233,6 +237,7 @@ export function TimeChart(props: TimeChartProps) {
           right: ((width() - area().plotRight) / width()) * 100,
         }}
         selected={props.selected}
+        position={props.position}
         compare={props.compare}
         onSelect={props.onSelect}
         onCompare={props.onCompare}
@@ -248,6 +253,7 @@ interface TimeStripProps {
   /** Horizontal space left of and right of the chart's plot, in percent, so the strip lines up with it. */
   inset: { left: number; right: number };
   selected: number;
+  position?: number;
   compare: number;
   onSelect: (index: number) => void;
   onCompare: (index: number) => void;
@@ -263,7 +269,7 @@ function TimeStrip(props: TimeStripProps) {
   const [trackWidth, measureTrack] = useElementWidth(800);
   const last = () => Math.max(0, props.stamps.length - 1);
   const at = (index: number) => timeFraction(props.times, index) * 100;
-  const selectedAt = () => at(props.selected);
+  const selectedAt = () => (props.position ?? at(props.selected) / 100) * 100;
   const path = createMemo(() => {
     const count = props.stamps.length;
     if (count === 0) return "";

@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { playbackNext, playbackStart, reconcileSnapshot } from "./playback";
+import {
+  MAX_FRAME_MS,
+  advancePlayhead,
+  playbackSpanMs,
+  playbackStart,
+  reconcileSnapshot,
+  runFrames,
+  snapshotAtPosition,
+} from "./playback";
 
 describe("snapshot playback", () => {
   test("cannot play an empty or single-snapshot history", () => {
@@ -12,10 +20,66 @@ describe("snapshot playback", () => {
     expect(playbackStart(4, 4)).toBe(0);
   });
 
-  test("advances only to snapshots and stops at the last", () => {
-    expect(playbackNext(1, 3)).toEqual({ index: 2, finished: false });
-    expect(playbackNext(2, 3)).toEqual({ index: 3, finished: true });
-    expect(playbackNext(3, 3)).toEqual({ index: 3, finished: true });
+  test("plays the whole history at one snapshot interval per second on average", () => {
+    expect(playbackSpanMs(4, 1)).toBe(4000);
+    expect(playbackSpanMs(4, 2)).toBe(2000);
+    expect(playbackSpanMs(4, 0.5)).toBe(8000);
+  });
+
+  test("moves the playhead continuously with elapsed time", () => {
+    let position = 0;
+    const seen: number[] = [];
+    for (let frame = 0; frame < 30; frame++) {
+      position = advancePlayhead(position, 16, 4, 1).position;
+      seen.push(position);
+    }
+    for (let index = 1; index < seen.length; index++)
+      expect(seen[index]! - seen[index - 1]!).toBeCloseTo(16 / 4000, 9);
+    expect(seen[seen.length - 1]!).toBeLessThan(0.25);
+    expect(advancePlayhead(0, 16, 4, 2).position).toBeCloseTo(32 / 4000, 9);
+  });
+
+  test("caps a stalled frame and finishes exactly at the end", () => {
+    expect(advancePlayhead(0, 10_000, 4, 1).position).toBeCloseTo(
+      MAX_FRAME_MS / 4000,
+      9,
+    );
+    expect(advancePlayhead(0.5, -20, 4, 1).position).toBe(0.5);
+    expect(advancePlayhead(0.99, 250, 4, 1)).toEqual({
+      position: 1,
+      finished: true,
+    });
+  });
+
+  test("reads the latest real snapshot at or before the playhead", () => {
+    const positions = [0, 0.05, 0.1, 0.8, 1];
+    expect(snapshotAtPosition(positions, 0)).toBe(0);
+    expect(snapshotAtPosition(positions, 0.07)).toBe(1);
+    expect(snapshotAtPosition(positions, 0.5)).toBe(2);
+    expect(snapshotAtPosition(positions, 0.8)).toBe(3);
+    expect(snapshotAtPosition(positions, 1)).toBe(4);
+  });
+
+  test("runs frames from zero elapsed time until stopped or cancelled", () => {
+    const queue: ((now: number) => void)[] = [];
+    let cancelled = 0;
+    const scheduler = {
+      request: (callback: (now: number) => void) => queue.push(callback),
+      cancel: () => cancelled++,
+    };
+    const elapsed: number[] = [];
+    runFrames((ms) => {
+      elapsed.push(ms);
+      return elapsed.length < 3;
+    }, scheduler);
+    for (const now of [100, 116, 150, 200]) queue.shift()?.(now);
+    expect(elapsed).toEqual([0, 16, 34]);
+    expect(queue).toHaveLength(0);
+
+    const cancel = runFrames(() => true, scheduler);
+    queue.shift()?.(0);
+    cancel();
+    expect(cancelled).toBe(1);
   });
 
   test("reconciles manual selection by timestamp and keeps the tip following", () => {
