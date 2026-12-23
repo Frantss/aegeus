@@ -9,8 +9,10 @@ import {
   type ThemeName,
   type ContributorColorScale,
 } from "../charts";
-import { formatCount, formatSigned } from "./data";
-import { breakdown, topRows } from "./overview";
+import { formatCount, formatDate } from "./data";
+import { breakdown } from "./overview";
+import { shareChange } from "./comparison-data";
+import "./comparison.css";
 
 export interface BreakdownTab {
   kind: SeriesKey;
@@ -40,6 +42,8 @@ interface BreakdownCardProps {
 export function BreakdownCard(props: BreakdownCardProps) {
   const [active, setActive] = createSignal(0);
   const [expanded, setExpanded] = createSignal(false);
+  const [sort, setSort] = createSignal<"change" | "magnitude">("change");
+  const [focused, setFocused] = createSignal<string | null>(null);
   const buttons: HTMLButtonElement[] = [];
   const tab = () => props.tabs[active()] ?? props.tabs[0]!;
   const theme = () => getTheme(props.theme);
@@ -53,10 +57,40 @@ export function BreakdownCard(props: BreakdownCardProps) {
       props.contributorColors,
     ),
   );
+  const sortedRows = createMemo(() =>
+    [...table().rows].sort((a, b) => {
+      const av =
+        shareChange(a.value, a.before, table().total, table().totalBefore) ?? 0;
+      const bv =
+        shareChange(b.value, b.before, table().total, table().totalBefore) ?? 0;
+      return (
+        (sort() === "magnitude" ? Math.abs(bv) - Math.abs(av) : bv - av) ||
+        a.label.localeCompare(b.label)
+      );
+    }),
+  );
   const rows = createMemo(() =>
-    expanded()
-      ? table().rows
-      : topRows(table().rows, tab().collapsedRows, theme().chart.other),
+    expanded() ? sortedRows() : sortedRows().slice(0, tab().collapsedRows),
+  );
+  const limit = createMemo(() =>
+    Math.max(
+      5,
+      Math.ceil(
+        Math.max(
+          0,
+          ...sortedRows().map((row) =>
+            Math.abs(
+              shareChange(
+                row.value,
+                row.before,
+                table().total,
+                table().totalBefore,
+              ) ?? 0,
+            ),
+          ),
+        ) / 5,
+      ) * 5,
+    ),
   );
   const insight = createMemo(() =>
     seriesInsight(
@@ -119,60 +153,89 @@ export function BreakdownCard(props: BreakdownCardProps) {
         role="tabpanel"
         aria-labelledby={tabId(active())}
       >
-        <table class="rank-table">
-          <caption class="sr-only">
-            {tab().title}: lines, share and change since {props.compareDate}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">{tab().column}</th>
-              <th scope="col" class="num">
-                Lines
-              </th>
-              <th scope="col" class="num col-share">
-                Share
-              </th>
-              <th scope="col" class="num" title={`Since ${props.compareDate}`}>
-                Change
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <For each={rows()}>
-              {(row) => (
-                <tr>
-                  <th
-                    scope="row"
-                    class="rank-name"
-                    style={{ "--share": `${Math.min(100, row.share)}%` }}
-                  >
-                    <span class="swatch" style={{ background: row.color }} />
-                    <span class="rank-label" title={row.label}>
-                      {row.label}
+        <div class="share-shift-heading">
+          <span>Share change since {props.compareDate}</span>
+          <label>
+            Sort{" "}
+            <select
+              aria-label="Sort share change"
+              value={sort()}
+              onChange={(event) =>
+                setSort(event.currentTarget.value as "change" | "magnitude")
+              }
+            >
+              <option value="change">Change</option>
+              <option value="magnitude">Magnitude</option>
+            </select>
+          </label>
+        </div>
+        <div class="share-shift-rows">
+          <For each={rows()}>
+            {(row) => {
+              const delta = () =>
+                shareChange(
+                  row.value,
+                  row.before,
+                  table().total,
+                  table().totalBefore,
+                );
+              const beforeShare = () =>
+                table().totalBefore > 0
+                  ? `${((row.before / table().totalBefore) * 100).toFixed(2)}%`
+                  : "Unavailable";
+              const afterShare = () =>
+                table().total > 0
+                  ? `${((row.value / table().total) * 100).toFixed(2)}%`
+                  : "Unavailable";
+              const description = () =>
+                `${row.label}. ${props.compareDate}: ${beforeShare()}, ${formatCount(row.before)} lines. ${formatDate(props.data[tab().kind].ts[props.selected])}: ${afterShare()}, ${formatCount(row.value)} lines.`;
+              return (
+                <button
+                  type="button"
+                  class="share-shift-row"
+                  aria-label={description()}
+                  onMouseEnter={() => setFocused(row.label)}
+                  onMouseLeave={() => setFocused(null)}
+                  onFocus={() => setFocused(row.label)}
+                  onBlur={() => setFocused(null)}
+                  onClick={() =>
+                    setFocused(focused() === row.label ? null : row.label)
+                  }
+                >
+                  <span class="share-shift-name" title={row.label}>
+                    {row.label}
+                  </span>
+                  <span class="share-shift-plot" aria-hidden="true">
+                    <span
+                      class="share-shift-bar"
+                      style={{
+                        left: `${50 + (Math.min(0, delta() ?? 0) / limit()) * 50}%`,
+                        width: `${(Math.abs(delta() ?? 0) / limit()) * 50}%`,
+                        background:
+                          (delta() ?? 0) < 0
+                            ? "var(--danger)"
+                            : "var(--accent)",
+                      }}
+                    />
+                  </span>
+                  <span class="share-shift-value">
+                    {delta() === null
+                      ? "N/A"
+                      : `${delta()! > 0 ? "+" : ""}${delta()!.toFixed(1)} pp`}
+                  </span>
+                  <Show when={focused() === row.label}>
+                    <span class="share-shift-tooltip" aria-hidden="true">
+                      {description()}
                     </span>
-                  </th>
-                  <td class="num">{formatCount(row.value)}</td>
-                  <td class="num quiet col-share">{formatShare(row.share)}</td>
-                  <td class="num quiet">
-                    {formatSigned(row.value - row.before)}
-                  </td>
-                </tr>
-              )}
-            </For>
-          </tbody>
-          <Show when={expanded()}>
-            <tfoot>
-              <tr>
-                <th scope="row">Total</th>
-                <td class="num">{formatCount(table().total)}</td>
-                <td class="num quiet col-share">100%</td>
-                <td class="num quiet">
-                  {formatSigned(table().total - table().totalBefore)}
-                </td>
-              </tr>
-            </tfoot>
+                  </Show>
+                </button>
+              );
+            }}
+          </For>
+          <Show when={rows().length === 0}>
+            <p>No lines in these snapshots.</p>
           </Show>
-        </table>
+        </div>
       </div>
       <footer class="card-foot">
         <Show when={insight()}>{(text) => <strong>{text()}</strong>}</Show>
@@ -192,9 +255,4 @@ export function BreakdownCard(props: BreakdownCardProps) {
       </footer>
     </section>
   );
-}
-
-function formatShare(percent: number): string {
-  if (percent > 0 && percent < 0.1) return "<0.1%";
-  return `${percent.toFixed(1)}%`;
 }
