@@ -359,7 +359,7 @@ test("names the largest series at the latest snapshot in the footer", () => {
   });
   const svg = renderChart(data, "exts");
   expect(svg).toContain(".ts files are 75% of current lines.");
-  expect(svg).toContain("Jan 2020 – Jan 2021");
+  expect(svg).toContain("Jan 2020 to Jan 2021");
 });
 
 test("smooths sparse histories without crossing layers or going negative", () => {

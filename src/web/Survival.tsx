@@ -44,8 +44,8 @@ export function SurvivalCard(props: { data: Datasets; theme: ThemeName }) {
   const stats = createMemo(() => {
     const rows: { label: string; value: string }[] = [];
     for (const [label, years] of [
-      ["Still present after 1 year", 1],
-      ["After 3 years", 3],
+      ["Left after 1 year", 1],
+      ["Left after 3 years", 3],
     ] as const) {
       const percent = survivalAt(curve(), years);
       if (percent !== null) {
@@ -58,7 +58,7 @@ export function SurvivalCard(props: { data: Datasets; theme: ThemeName }) {
   return (
     <Card
       id="survival"
-      title="How long does code last?"
+      title="Code survival"
       subtitle="Share of lines still present after each year"
       footer={
         <Show when={curve().length > 0}>
@@ -68,12 +68,7 @@ export function SurvivalCard(props: { data: Datasets; theme: ThemeName }) {
     >
       <Show
         when={curve().length > 0}
-        fallback={
-          <p class="card-empty">
-            This report has no survival data. Aegeus records survival for lines
-            from analyzed commits.
-          </p>
-        }
+        fallback={<p class="card-empty">This report has no survival data.</p>}
       >
         <div class="survival-body">
           <div

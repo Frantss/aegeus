@@ -56,7 +56,7 @@ export function renderHtml(
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>Aegeus — ${escapeHtmlText(heading)}</title>`,
+    `<title>${escapeHtmlText(heading)} · Aegeus</title>`,
     `<style>${inlineStyle(themeCss(getTheme(theme)))}\n${inlineStyle(REPORT_STYLES)}</style>`,
     "</head>",
     "<body>",

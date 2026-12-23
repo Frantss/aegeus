@@ -126,7 +126,7 @@ export function Dashboard(props: DashboardProps) {
       return "";
     const start = formatMonthYear(first);
     const finish = formatMonthYear(end);
-    return start === finish ? finish : `${start} – ${finish}`;
+    return start === finish ? finish : `${start} to ${finish}`;
   };
 
   async function exportPng(key: SeriesKey | "survival") {
@@ -188,11 +188,11 @@ export function Dashboard(props: DashboardProps) {
               label="Export"
               items={[
                 {
-                  label: "Main chart as PNG",
+                  label: "Lines of code chart (PNG)",
                   onSelect: () => void exportPng(mode()),
                 },
                 {
-                  label: "Survival chart as PNG",
+                  label: "Survival chart (PNG)",
                   onSelect: () => void exportPng("survival"),
                 },
               ]}
@@ -246,7 +246,9 @@ export function Dashboard(props: DashboardProps) {
                 : `Written in ${recent()!.year}`
             }
             value={
-              recent() === null ? "–" : `${Math.round(recent()!.percent)}%`
+              recent() === null
+                ? "No data"
+                : `${Math.round(recent()!.percent)}%`
             }
             note={
               recent() === null
@@ -282,7 +284,7 @@ export function Dashboard(props: DashboardProps) {
                 ? formatDuration(half()!)
                 : curve().length > 0
                   ? `Over ${formatDuration(curve()[curve().length - 1]!.years)}`
-                  : "–"
+                  : "No data"
             }
             note={
               curve().length > 0
@@ -347,8 +349,8 @@ export function Dashboard(props: DashboardProps) {
       <footer class="report-footer">
         <p>
           Line counts come from git blame at each snapshot: a line belongs to
-          the commit that last changed it. Cohorts group lines by the year of
-          that commit. Survival is the share of lines from each commit still
+          the commit that last changed it. The age view groups lines by the year
+          of that commit. Survival is the share of lines from each commit still
           present after a number of years. Timestamps are UTC.
         </p>
       </footer>

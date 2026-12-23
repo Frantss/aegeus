@@ -48,11 +48,11 @@ export interface PlotArea {
 
 const TITLES: Record<keyof Datasets, string> = {
   authors: "Lines of code by author",
-  cohorts: "Lines of code by cohort",
+  cohorts: "Lines of code by year added",
   domains: "Lines of code by email domain",
   dirs: "Lines of code by directory",
   exts: "Lines of code by file extension",
-  survival: "Share of lines still present after n years",
+  survival: "Share of lines still present after each year",
 };
 
 const FONT_FAMILY =
@@ -707,7 +707,7 @@ function stackedFooter(
     Number.isFinite(first) && Number.isFinite(end)
       ? formatMonthYear(first) === formatMonthYear(end)
         ? formatMonthYear(end)
-        : `${formatMonthYear(first)} – ${formatMonthYear(end)}`
+        : `${formatMonthYear(first)} to ${formatMonthYear(end)}`
       : "";
   return { insight, range };
 }
