@@ -64,9 +64,6 @@ a {
 header .github {
   margin-right: -9px;
 }
-section .github {
-  margin-left: -9px;
-}
 a:hover {
   color: var(--teal);
   text-decoration: underline;

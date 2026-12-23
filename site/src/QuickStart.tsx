@@ -5,7 +5,9 @@ const tabs = ["Command", "Agent prompt"];
 const prompt = "Analyze this repo using";
 const skill = "/SKILL.md";
 
-export function QuickStart() {
+export function QuickStart(props: { id: string }) {
+  const tabId = (index: number) => `${props.id}-tab-${index}`;
+  const panelId = `${props.id}-panel`;
   const [active, setActive] = createSignal(0);
   const [copied, setCopied] = createSignal(false);
   const text = () => {
@@ -43,7 +45,7 @@ export function QuickStart() {
     }
     event.preventDefault();
     select(index);
-    document.getElementById(`run-tab-${index}`)?.focus();
+    document.getElementById(tabId(index))?.focus();
   }
 
   async function copy() {
@@ -75,21 +77,17 @@ export function QuickStart() {
           <button
             type="button"
             role="tab"
-            id={`run-tab-${index}`}
+            id={tabId(index)}
             aria-selected={active() === index ? "true" : "false"}
             tabindex={active() === index ? 0 : -1}
-            aria-controls="run-panel"
+            aria-controls={panelId}
             onClick={() => select(index)}
           >
             {label}
           </button>
         ))}
       </div>
-      <div
-        role="tabpanel"
-        id="run-panel"
-        aria-labelledby={`run-tab-${active()}`}
-      >
+      <div role="tabpanel" id={panelId} aria-labelledby={tabId(active())}>
         <div class="command" hidden={!!manual()}>
           <span aria-hidden="true" hidden={active() !== 0}>
             $

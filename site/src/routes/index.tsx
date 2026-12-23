@@ -59,7 +59,7 @@ function Landing() {
                 Run Aegeus in your Git repository to see which lines survive
                 each rewrite and who wrote them.
               </p>
-              <QuickStart />
+              <QuickStart id="intro" />
             </div>
           </section>
           <section id="origin" data-label="See contributions">
@@ -103,7 +103,7 @@ function Landing() {
               </p>
             </div>
           </section>
-          <section id="growth" data-label="See dashboard and report options">
+          <section id="growth" data-label="Run Aegeus">
             <div>
               <small>Code survival · src/analysis</small>
               <h2>
@@ -131,14 +131,14 @@ function Landing() {
             <div>
               <small>Dashboard and reports</small>
               <h2>
-                Explore <br />
-                <em>your history.</em>
+                Try it on <br />
+                <em>your repo.</em>
               </h2>
               <p>
-                Run Aegeus on a local Git repository. Browse the dashboard, save
-                an HTML report, or export a chart as a PNG.
+                Run this command in your Git repository to open the local
+                dashboard.
               </p>
-              <GitHubLink />
+              <QuickStart id="outro" />
             </div>
           </section>
         </div>
