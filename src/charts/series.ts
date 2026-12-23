@@ -1,4 +1,5 @@
 import type { Datasets } from "../analysis/datasets";
+import { getTheme, mixColors, type Theme } from "./themes";
 
 export interface ChartSeries {
   label: string;
@@ -11,20 +12,6 @@ export interface SurvivalPoint {
   percent: number;
 }
 
-const PALETTE = [
-  "#087f73",
-  "#0072b2",
-  "#d55e00",
-  "#cc79a7",
-  "#e69f00",
-  "#56b4e9",
-  "#6a3d9a",
-  "#4b5563",
-  "#8c6d31",
-  "#b15928",
-] as const;
-
-const OTHER_COLOR = "#64748b";
 const OTHER_LABEL = "Other";
 const MAX_VISIBLE_SERIES = 8;
 const SECONDS_PER_YEAR = 365.25 * 24 * 60 * 60;
@@ -32,15 +19,14 @@ const SECONDS_PER_YEAR = 365.25 * 24 * 60 * 60;
 const seriesCache = new WeakMap<Datasets, Map<string, ChartSeries[]>>();
 const curveCache = new WeakMap<object, SurvivalPoint[]>();
 
-function colorForRank(rank: number): string {
-  const base = PALETTE[rank % PALETTE.length]!;
-  const cycle = Math.floor(rank / PALETTE.length);
-  return cycle === 0 ? base : darken(base, Math.min(0.42, 0.13 * cycle));
-}
-
+/**
+ * The largest series of a dataset, with smaller ones merged into "Other".
+ * Cohorts are ordered oldest first and colored along the theme's cohort ramp.
+ */
 export function chartSeries(
   data: Datasets,
   key: keyof Datasets,
+  theme: Theme = getTheme(),
 ): ChartSeries[] {
   if (key === "survival") return [];
 
@@ -49,12 +35,13 @@ export function chartSeries(
     cachedByKey = new Map();
     seriesCache.set(data, cachedByKey);
   }
-  const cached = cachedByKey.get(key);
+  const cacheKey = `${key}:${theme.name}`;
+  const cached = cachedByKey.get(cacheKey);
   if (cached !== undefined) return cached;
 
   const series = data[key];
   if (series === undefined || !Array.isArray(series.ts)) {
-    cachedByKey.set(key, []);
+    cachedByKey.set(cacheKey, []);
     return [];
   }
 
@@ -74,9 +61,25 @@ export function chartSeries(
   const rest = entries
     .filter((entry) => entry.total > 0)
     .slice(MAX_VISIBLE_SERIES);
-  const result: ChartSeries[] = visible.map((entry, rank) => ({
+  const ordered =
+    key === "cohorts"
+      ? [...visible].sort((left, right) =>
+          compareLabels(left.label, right.label),
+        )
+      : visible;
+  const colors = theme.chart;
+  const result: ChartSeries[] = ordered.map((entry, rank) => ({
     label: entry.label,
-    color: entry.label === OTHER_LABEL ? OTHER_COLOR : colorForRank(rank),
+    color:
+      entry.label === OTHER_LABEL
+        ? colors.other
+        : key === "cohorts"
+          ? mixColors(
+              colors.cohortRamp[0],
+              colors.cohortRamp[1],
+              ordered.length === 1 ? 1 : rank / (ordered.length - 1),
+            )
+          : colors.categorical[rank % colors.categorical.length]!,
     values: entry.values,
   }));
   if (rest.length > 0) {
@@ -84,7 +87,7 @@ export function chartSeries(
     if (other === undefined) {
       result.push({
         label: OTHER_LABEL,
-        color: OTHER_COLOR,
+        color: colors.other,
         values: sumColumns(
           rest.map((entry) => entry.values),
           length,
@@ -98,7 +101,7 @@ export function chartSeries(
     }
   }
 
-  cachedByKey.set(key, result);
+  cachedByKey.set(cacheKey, result);
   return result;
 }
 
@@ -239,13 +242,4 @@ function compareLabels(left: string, right: string): number {
     if (difference !== 0) return difference;
   }
   return a.length - b.length;
-}
-
-function darken(hex: string, amount: number): string {
-  const value = Number.parseInt(hex.slice(1), 16);
-  const factor = 1 - amount;
-  const red = Math.round(((value >> 16) & 0xff) * factor);
-  const green = Math.round(((value >> 8) & 0xff) * factor);
-  const blue = Math.round((value & 0xff) * factor);
-  return `#${((red << 16) | (green << 8) | blue).toString(16).padStart(6, "0")}`;
 }

@@ -1,16 +1,9 @@
 /** @jsxImportSource @solidjs/web */
-import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
+import { Show, createMemo, createSignal, onSettled } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
-import { ChartExplorer } from "./ChartExplorer";
-import {
-  buildStats,
-  formatCount,
-  formatDate,
-  isDatasets,
-  parseBootPayload,
-  timelineOf,
-  type BootPayload,
-} from "./data";
+import { Dashboard } from "./Dashboard";
+import { isDatasets, parseBootPayload, type BootPayload } from "./data";
+import { useTheme } from "./theme";
 
 type StatusKind = "idle" | "loading" | "ready" | "warn" | "error";
 
@@ -87,6 +80,7 @@ function UnavailableScreen(props: { message: string }) {
 }
 
 function LiveApp(props: { initial: BootPayload }) {
+  const { preference, theme, setPreference } = useTheme(props.initial.theme);
   const live = createMemo(() => props.initial.data === null);
   const [data, setData] = createSignal<Datasets | null>(
     () => props.initial.data,
@@ -235,6 +229,9 @@ function LiveApp(props: { initial: BootPayload }) {
             data={datasets()}
             repository={props.initial.repository}
             revision={props.initial.ref}
+            theme={theme()}
+            themePreference={preference()}
+            onThemePreference={setPreference}
             alert={failure() ?? notice()}
           />
         )}
@@ -306,81 +303,6 @@ function ErrorPanel(props: { message: string }) {
           Reload page
         </button>
       </section>
-    </main>
-  );
-}
-
-interface DashboardProps {
-  data: Datasets;
-  repository: string;
-  revision: string;
-  alert: string | null;
-}
-
-function Dashboard(props: DashboardProps) {
-  const timeline = createMemo(() => timelineOf(props.data));
-  const stats = createMemo(() => buildStats(props.data));
-  const range = createMemo(() => {
-    const stamps = timeline();
-    if (stamps.length === 0) return "No snapshot history";
-    const first = formatDate(stamps[0]);
-    const last = formatDate(stamps[stamps.length - 1]);
-    if (stamps.length === 1) return `${formatCount(1)} snapshot, ${first}`;
-    return `${formatCount(stamps.length)} snapshots, ${first} to ${last}`;
-  });
-
-  return (
-    <main id="main-content" tabindex="-1">
-      <Show when={props.alert}>
-        {(alert) => (
-          <div class="shell">
-            <p class="notice notice-error" role="alert">
-              {alert()}
-            </p>
-          </div>
-        )}
-      </Show>
-      <div class="masthead shell">
-        <p class="masthead-kicker">Repository analysis</p>
-        <h1 class="repo-title">
-          {props.repository === "" ? "Unnamed repository" : props.repository}
-        </h1>
-        <p class="masthead-meta">
-          <span class="ref-line">
-            Revision{" "}
-            <code class="ref-chip">
-              {props.revision === "" ? "unknown" : props.revision}
-            </code>
-          </span>
-          <span class="meta-sep" aria-hidden="true">
-            ·
-          </span>
-          <span class="range-line">{range()}</span>
-        </p>
-      </div>
-      <div class="shell">
-        <dl class="ledger" aria-label="Report summary">
-          <For each={stats()}>
-            {(stat) => (
-              <div class={{ stat: true, "stat-primary": stat.primary }}>
-                <dt>{stat.label}</dt>
-                <dd>{formatCount(stat.value)}</dd>
-              </div>
-            )}
-          </For>
-        </dl>
-        <ChartExplorer data={props.data} />
-        <footer class="report-footer">
-          <p>
-            Line counts are attributed with git blame at each analyzed snapshot.
-            A line belongs to the commit that last changed it. Cohorts group
-            lines by the year of that commit. Survival shows the share of lines
-            from each commit that are still present after a number of years.
-            Timestamps are shown in UTC.
-          </p>
-          <p class="footer-mark">Aegeus</p>
-        </footer>
-      </div>
     </main>
   );
 }

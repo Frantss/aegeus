@@ -8,6 +8,7 @@ import {
 } from "@argix/describe";
 import * as v from "valibot";
 import packageJson from "../../package.json" with { type: "json" };
+import { DEFAULT_THEME_PREFERENCE, THEME_PREFERENCES } from "../charts/themes";
 import {
   DEFAULT_INTELLIGENCE_CONFIG,
   INSIGHT_IDS,
@@ -200,6 +201,16 @@ const path = argument(v.optional(v.string(), "."), {
   description: "Repository path",
 });
 const history = { ...filters, ...bucket, path };
+const theme = option(
+  v.optional(
+    v.picklist(
+      THEME_PREFERENCES,
+      `option '--theme' expects one of ${THEME_PREFERENCES.join(", ")}`,
+    ),
+    DEFAULT_THEME_PREFERENCE,
+  ),
+  { description: "Color theme", defaultDescription: DEFAULT_THEME_PREFERENCE },
+);
 const inspectBase = {
   path,
   limit: option(v.optional(integer(1)), {
@@ -263,6 +274,7 @@ export const cli = command({
   }),
   serve: command({
     ...history,
+    theme,
     port: option(v.optional(integer(1, 65535, "port"), String(DEFAULT_PORT)), {
       description: "Port to listen on",
     }),
@@ -279,6 +291,7 @@ export const cli = command({
   }),
   report: command({
     ...history,
+    theme,
     output: option(v.optional(v.string()), {
       alias: "o",
       description: "Output file or directory",

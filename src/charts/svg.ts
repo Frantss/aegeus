@@ -80,6 +80,12 @@ export function formatDateTick(milliseconds: number, span: number): string {
   return `${month} ${date.getUTCDate()}`;
 }
 
+export function formatMonthYear(milliseconds: number): string {
+  if (!Number.isFinite(milliseconds)) return "";
+  const date = new Date(milliseconds);
+  return `${MONTHS[date.getUTCMonth()]!} ${date.getUTCFullYear()}`;
+}
+
 export function formatYearTick(value: number): string {
   return Number.isInteger(value) ? String(value) : trim(value);
 }
@@ -103,7 +109,7 @@ export function truncateLabel(
   return characters.slice(0, end).join("") + ellipsis;
 }
 
-function measureLabel(label: string, fontSize: number): number {
+export function measureLabel(label: string, fontSize: number): number {
   let width = 0;
   for (const character of label) {
     const code = character.codePointAt(0)!;

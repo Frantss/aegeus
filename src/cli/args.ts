@@ -56,11 +56,13 @@ Report options:
   -o, --output <path>    Output file or directory (default: ${DEFAULT_HTML_OUTPUT})
   --format <format>      Output format: html or png
   --chart <name>         PNG chart: authors, cohorts, domains, dirs, exts, survival
+  --theme <name>         Color theme: system, light, dark (PNG uses light for system)
 
 Serve options:
   --port <port>          Port to listen on, 1-65535 (default: 7272)
   --open, --no-open      Open the dashboard in a browser (default: open)
   --watch, --no-watch    Re-analyze when the repository changes (default: watch)
+  --theme <name>         Color theme: system, light, dark (default: system)
 
 Inspect options:
   --limit <count>        Maximum number of results

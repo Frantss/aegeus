@@ -228,6 +228,7 @@ const serve = (
   port: 7272,
   open: true,
   watch: true,
+  theme: "system",
   noCache: false,
   ...overrides,
 });
@@ -247,6 +248,7 @@ const report = (
   allFiles: false,
   output: "aegeus.html",
   format: "html",
+  theme: "system",
   noCache: false,
   ...overrides,
 });
@@ -506,4 +508,15 @@ test("rejects invalid report formats and charts", async () => {
   expect(await messageOf(["report", "--output", "charts/"])).toContain(
     "output 'charts/' is a directory",
   );
+});
+
+test("parses themes for report and serve", async () => {
+  expect(await parseCommand(["report", "--theme", "dark"])).toEqual(
+    report({ theme: "dark" }),
+  );
+  expect(await parseCommand(["serve", "--theme=light"])).toEqual(
+    serve({ theme: "light" }),
+  );
+  expect(await messageOf(["report", "--theme", "neon"])).toContain("theme");
+  expect(await messageOf(["analyze", "--theme", "dark"])).toContain("--theme");
 });
