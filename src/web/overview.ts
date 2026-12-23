@@ -1,0 +1,279 @@
+import type { Datasets } from "../analysis/datasets";
+import {
+  chartSeries,
+  halfLife,
+  survivalCurve,
+  type SeriesKey,
+  type SurvivalPoint,
+  type Theme,
+} from "../charts";
+import { parseTimestampMs } from "./data";
+
+export interface ComparePeriod {
+  key: string;
+  label: string;
+  /** Calendar months before the selected snapshot; null means the first snapshot. */
+  months: number | null;
+}
+
+export const COMPARE_PERIODS: readonly ComparePeriod[] = [
+  { key: "3m", label: "3 months ago", months: 3 },
+  { key: "1y", label: "1 year ago", months: 12 },
+  { key: "2y", label: "2 years ago", months: 24 },
+  { key: "start", label: "the first snapshot", months: null },
+];
+
+export const DEFAULT_COMPARE_PERIOD = COMPARE_PERIODS[1]!;
+
+/** Snapshot times in milliseconds; null where a timestamp cannot be parsed. */
+export function snapshotTimes(stamps: readonly string[]): (number | null)[] {
+  return stamps.map(parseTimestampMs);
+}
+
+/** When the period starts, or null for "the first snapshot" or an unknown time. */
+function periodStart(
+  times: readonly (number | null)[],
+  selected: number,
+  period: ComparePeriod,
+): number | null {
+  const end = times[selected];
+  if (period.months === null || end === null || end === undefined) return null;
+  const start = new Date(end);
+  start.setUTCMonth(start.getUTCMonth() - period.months);
+  return start.getTime();
+}
+
+/** The latest snapshot at or before the period's start, never after `selected`. */
+export function compareIndexFor(
+  times: readonly (number | null)[],
+  selected: number,
+  period: ComparePeriod,
+): number {
+  const target = periodStart(times, selected, period);
+  if (target === null || selected <= 0) return 0;
+  let found = 0;
+  for (let index = 0; index <= selected; index++) {
+    const time = times[index];
+    if (time !== null && time !== undefined && time <= target) found = index;
+  }
+  return found;
+}
+
+/** Whether the history reaches back to the period's start. */
+export function periodInHistory(
+  times: readonly (number | null)[],
+  selected: number,
+  period: ComparePeriod,
+): boolean {
+  if (period.months === null) return true;
+  const target = periodStart(times, selected, period);
+  const first = times[0];
+  return (
+    target !== null && first !== null && first !== undefined && first <= target
+  );
+}
+
+/** Where a snapshot sits on the time axis, from 0 to 1, as renderChart places it. */
+export function timeFraction(
+  times: readonly (number | null)[],
+  index: number,
+): number {
+  const length = times.length;
+  if (length <= 1) return 0.5;
+  const first = times[0];
+  const last = times[length - 1];
+  if (
+    first !== null &&
+    first !== undefined &&
+    last !== null &&
+    last !== undefined &&
+    last > first &&
+    times.every((time) => time !== null)
+  ) {
+    return ((times[index] ?? first) - first) / (last - first);
+  }
+  return index / (length - 1);
+}
+
+/** The snapshot nearest to a point on the time axis. */
+export function indexAtFraction(
+  times: readonly (number | null)[],
+  fraction: number,
+): number {
+  let best = 0;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < times.length; index++) {
+    const distance = Math.abs(timeFraction(times, index) - fraction);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = index;
+    }
+  }
+  return best;
+}
+
+export function totalLinesAt(data: Datasets, index: number): number {
+  return data.authors.y.reduce((sum, row) => sum + (row[index] ?? 0), 0);
+}
+
+export function activeAuthorsAt(data: Datasets, index: number): number {
+  return data.authors.y.filter((row) => (row[index] ?? 0) > 0).length;
+}
+
+/** Evenly spaced values for a sparkline. */
+export function sampleSeries(
+  length: number,
+  valueAt: (index: number) => number,
+  points = 48,
+): number[] {
+  if (length <= 0) return [];
+  const count = Math.min(length, points);
+  if (count === 1) return [valueAt(length - 1)];
+  return Array.from({ length: count }, (_, position) =>
+    valueAt(Math.round((position * (length - 1)) / (count - 1))),
+  );
+}
+
+export interface CohortShare {
+  label: string;
+  color: string;
+  value: number;
+}
+
+export interface RecentShare {
+  year: number;
+  /** Percent of lines at the snapshot that were added in `year`. */
+  percent: number;
+}
+
+/** Cohort sizes at one snapshot, oldest first. */
+export function cohortMix(
+  data: Datasets,
+  index: number,
+  theme: Theme,
+): CohortShare[] {
+  return chartSeries(data, "cohorts", theme).map((entry) => ({
+    label: shortLabel("cohorts", entry.label),
+    color: entry.color,
+    value: entry.values[index] ?? 0,
+  }));
+}
+
+/** The share of lines written in the calendar year of the snapshot. */
+export function recentShare(
+  data: Datasets,
+  index: number,
+  time: number | null,
+): RecentShare | null {
+  if (time === null) return null;
+  const year = new Date(time).getUTCFullYear();
+  const total = totalLinesAt(data, index);
+  if (!(total > 0)) return null;
+  const position = data.cohorts.labels.findIndex(
+    (label) => label.match(/(\d{4})$/)?.[1] === String(year),
+  );
+  const value = position < 0 ? 0 : (data.cohorts.y[position]?.[index] ?? 0);
+  return { year, percent: (value / total) * 100 };
+}
+
+export function sortedCurve(data: Datasets): SurvivalPoint[] {
+  return [...survivalCurve(data.survival)].sort(
+    (left, right) => left.years - right.years,
+  );
+}
+
+/** The share of lines still present after `years`, or null past the end of the curve. */
+export function survivalAt(
+  curve: readonly SurvivalPoint[],
+  years: number,
+): number | null {
+  return curve.find((point) => point.years >= years)?.percent ?? null;
+}
+
+export { halfLife };
+
+export interface BreakdownRow {
+  label: string;
+  color: string;
+  value: number;
+  before: number;
+  /** Percent of all lines at the selected snapshot. */
+  share: number;
+}
+
+export interface Breakdown {
+  rows: BreakdownRow[];
+  total: number;
+  totalBefore: number;
+}
+
+/**
+ * Every series at the selected snapshot, largest first, with its value at the
+ * comparison snapshot. Colors match the main chart; series it merges into
+ * "Other" get the Other color.
+ */
+export function breakdown(
+  data: Datasets,
+  key: SeriesKey,
+  theme: Theme,
+  selected: number,
+  compare: number,
+): Breakdown {
+  const colors = new Map(
+    chartSeries(data, key, theme).map((entry) => [entry.label, entry.color]),
+  );
+  const source = data[key];
+  const rows = source.labels.map((label, position) => ({
+    label: shortLabel(key, label),
+    color: colors.get(label) ?? theme.chart.other,
+    value: source.y[position]?.[selected] ?? 0,
+    before: source.y[position]?.[compare] ?? 0,
+    share: 0,
+  }));
+  const total = rows.reduce((sum, row) => sum + row.value, 0);
+  const totalBefore = rows.reduce((sum, row) => sum + row.before, 0);
+  for (const row of rows) row.share = total > 0 ? (row.value / total) * 100 : 0;
+  rows.sort(
+    (left, right) =>
+      right.value - left.value ||
+      right.before - left.before ||
+      left.label.localeCompare(right.label),
+  );
+  return { rows, total, totalBefore };
+}
+
+/** The first `limit - 1` rows and one "Other" row for the rest, dropping empty rows. */
+export function topRows(
+  rows: readonly BreakdownRow[],
+  limit: number,
+  otherColor: string,
+): BreakdownRow[] {
+  const present = rows.filter((row) => row.value > 0 || row.before > 0);
+  if (present.length <= limit) return present;
+  const head = present.slice(0, limit - 1);
+  const rest = present.slice(limit - 1);
+  return [
+    ...head,
+    {
+      label: `${rest.length} more`,
+      color: otherColor,
+      value: rest.reduce((sum, row) => sum + row.value, 0),
+      before: rest.reduce((sum, row) => sum + row.before, 0),
+      share: rest.reduce((sum, row) => sum + row.share, 0),
+    },
+  ];
+}
+
+/** Labels as the dashboard shows them: "2024" rather than "Code added in 2024". */
+export function shortLabel(key: SeriesKey, label: string): string {
+  if (key === "cohorts") return label.replace(/^Code added in /, "");
+  if (key === "exts" && label === "") return "No extension";
+  if (label === "") return "Unnamed";
+  return label;
+}
+
+export function repositoryName(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  const name = trimmed.split(/[\\/]/).pop() ?? "";
+  return name === "" ? "Unnamed repository" : name;
+}
