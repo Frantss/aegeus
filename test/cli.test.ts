@@ -287,9 +287,10 @@ test("writes the default HTML report into the working directory", async () => {
   await withRepository(async (path) => {
     const directory = await mkdtemp(join(tmpdir(), "aegeus-cli-default-"));
     try {
-      const result = runCli(["report", path], directory);
+      const result = runCli(["report", path, "--interval", "1h"], directory);
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
+      expect(result.stdout).toContain("Analyzed 2 commits (2 snapshots)");
       expect(result.stdout).toContain("Wrote report to aegeus.html");
       expect(await readdir(directory)).toEqual(["aegeus.html"]);
     } finally {

@@ -137,7 +137,8 @@ export async function collectDashboard(
   const snapshots = (async function* () {
     for await (const snapshot of history.snapshots) {
       options.signal?.throwIfAborted();
-      options.onSnapshot?.(++count);
+      count += 1;
+      options.onSnapshot?.(count);
       yield snapshot;
     }
   })();
