@@ -154,7 +154,7 @@ export async function collectMonthlyChanges(
         directories,
       );
       cacheInputs = { directories, attributes };
-    } catch (error) {
+    } catch {
       options.signal?.throwIfAborted();
     }
   }
@@ -265,7 +265,7 @@ export async function collectMonthlyChanges(
           cacheInputs.directories,
           cacheInputs.attributes,
         );
-    } catch (error) {
+    } catch {
       options.signal?.throwIfAborted();
     }
   }
