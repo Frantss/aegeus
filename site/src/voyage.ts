@@ -8,7 +8,7 @@ export function mountVoyage(root: HTMLElement) {
   const { signal } = controller;
   const sections = [...root.querySelectorAll("section")];
   const compact = matchMedia(
-    "(max-height:340px),(max-width:550px) and (orientation:landscape)",
+    "(max-height:360px),(max-width:650px) and (orientation:landscape)",
   );
   const next = root.querySelector<HTMLAnchorElement>("#next")!;
   const output = root.querySelector("output")!;

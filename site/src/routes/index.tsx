@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { onSettled } from "solid-js";
 import { mountVoyage } from "../voyage";
+import { QuickStart } from "../QuickStart";
 export const Route = createFileRoute("/")({ component: Landing });
 function Landing() {
   let root!: HTMLDivElement;
@@ -33,9 +34,10 @@ function Landing() {
                 <em>survives?</em>
               </h1>
               <p>
-                Aegeus reads your Git history and charts how long the lines you
-                write stay in your codebase.
+                Run Aegeus in your Git repository to see which lines survive
+                each rewrite and who wrote them.
               </p>
+              <QuickStart />
             </div>
           </section>
           <section id="origin" data-label="See contributions">
