@@ -2,7 +2,10 @@ import { expect, test } from "bun:test";
 import type { Datasets, Series } from "../src/analysis/datasets";
 import { getTheme } from "../src/charts";
 import {
+  ACTIVE_AUTHORS_LABEL,
   activeAuthorsAt,
+  activeAuthorsHistory,
+  percentChange,
   breakdown,
   COMPARE_PERIODS,
   compareIndexFor,
@@ -216,4 +219,21 @@ test("shortLabel and repositoryName", () => {
   expect(repositoryName("/home/me/projects/shop/")).toBe("shop");
   expect(repositoryName("C:\\work\\app")).toBe("app");
   expect(repositoryName("/")).toBe("Unnamed repository");
+});
+
+test("activeAuthorsHistory counts authors with lines at each snapshot", () => {
+  const history = activeAuthorsHistory(DATA);
+  expect(history.authors).toEqual({
+    labels: [ACTIVE_AUTHORS_LABEL],
+    y: [[1, 2, 2, 2]],
+    ts: STAMPS,
+  });
+  expect(history.cohorts.labels).toEqual([]);
+  expect(activeAuthorsHistory(makeDatasets()).authors.y).toEqual([[]]);
+});
+
+test("percentChange is relative to the earlier value", () => {
+  expect(percentChange(150, 100)).toBe(50);
+  expect(percentChange(75, 100)).toBe(-25);
+  expect(percentChange(5, 0)).toBeNull();
 });

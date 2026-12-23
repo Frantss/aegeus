@@ -120,6 +120,35 @@ export function activeAuthorsAt(data: Datasets, index: number): number {
   return data.authors.y.filter((row) => (row[index] ?? 0) > 0).length;
 }
 
+export const ACTIVE_AUTHORS_LABEL = "Active authors";
+
+/**
+ * Active authors per snapshot as a one-series dataset, so the chart renderer
+ * can draw it like any other series.
+ */
+export function activeAuthorsHistory(data: Datasets): Datasets {
+  const timeline = data.authors.ts;
+  const empty = { labels: [], y: [], ts: timeline };
+  return {
+    authors: {
+      labels: [ACTIVE_AUTHORS_LABEL],
+      y: [timeline.map((_, index) => activeAuthorsAt(data, index))],
+      ts: timeline,
+    },
+    cohorts: empty,
+    domains: empty,
+    dirs: empty,
+    exts: empty,
+    survival: {},
+  };
+}
+
+/** Change from `before` to `now` in percent, or null when `before` is zero. */
+export function percentChange(now: number, before: number): number | null {
+  if (!(before > 0)) return null;
+  return ((now - before) / before) * 100;
+}
+
 /** Evenly spaced values for a sparkline. */
 export function sampleSeries(
   length: number,
