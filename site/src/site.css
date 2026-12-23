@@ -10,6 +10,7 @@
   --serif: Baskerville,'Times New Roman',serif;
   --margin: clamp(24px,5.5vw,112px);
   --bar: clamp(68px,10svh,108px);
+  --copy-share: .41;
   background: var(--sea);
   color: var(--paper);
   font:
@@ -68,7 +69,8 @@ button:focus-visible {
 }
 main {
   display: grid;
-  grid-template-columns: 36% 64%;
+  grid-template-columns: calc(100% * var(--copy-share)) minmax(0, 1fr);
+  column-gap: 2vw;
   margin: 0 var(--margin);
 }
 figure {
@@ -82,17 +84,16 @@ figure {
   place-items: center;
 }
 canvas {
-  width: 106%;
+  width: 103%;
   max-height: 100%;
   aspect-ratio: 850/730;
   object-fit: contain;
   position: absolute;
-  right: -4%;
+  right: -3%;
 }
 #text {
   grid-column: 1;
   grid-row: 1;
-  margin-right: -4vw;
 }
 section {
   min-height: 180svh;
@@ -106,7 +107,7 @@ section {
   position: fixed;
   left: var(--margin);
   top: calc((100svh + var(--drawing, 0px)) / 2);
-  width: calc((100% - 2 * var(--margin)) * 0.36 + 4vw);
+  width: calc((100% - 2 * var(--margin)) * var(--copy-share));
   translate: 0 -50%;
 }
 [data-pinned] section:not([inert]) > div {
@@ -125,7 +126,7 @@ section:last-child {
 }
 h1,
 h2 {
-  font: normal clamp(50px, 6.55vw, 124px)/0.99 var(--serif);
+  font: normal clamp(42px, min(6.55vw, 12svh), 124px)/0.99 var(--serif);
   letter-spacing: -0.052em;
   text-wrap: balance;
 }
@@ -308,7 +309,7 @@ footer:before {
 @media (max-aspect-ratio: 1/1), (max-width: 720px) and (orientation: portrait) {
   :root {
     --bar: clamp(54px,8svh,78px);
-    --drawing: min(37svh,80vw);
+    --drawing: min(37svh,80vw,calc(100svh - 440px));
   }
   main {
     display: block;
@@ -405,7 +406,7 @@ footer:before {
 }
 @media (max-height: 640px) and (orientation: portrait) {
   :root {
-    --drawing: 27svh;
+    --drawing: min(27svh, max(21svh, 100svh - 390px));
   }
 }
 @media (max-height: 710px) and (orientation: landscape) {
