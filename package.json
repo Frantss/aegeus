@@ -10,14 +10,14 @@
   "scripts": {
     "build": "bun run scripts/build.ts",
     "test": "bun run scripts/web.ts && bun test",
-    "check": "bun run check:format && bun run check:rules && bun run check:types",
-    "check:format": "bun fmt --check",
-    "check:rules": "bun lint",
-    "check:types": "bun run scripts/web.ts && bun check --runExternalCode",
-    "fix:all": "bun run fix:rules && bun run fix:format",
-    "fix:format": "bun fmt",
-    "fix:rules": "bun lint --fix",
-    "verify": "bun run check && bun run test",
+    "check": "pnpm run check:format && pnpm run check:rules && pnpm run check:types",
+    "check:format": "vp fmt --check",
+    "check:rules": "vp lint --type-aware",
+    "check:types": "bun run scripts/web.ts && vp check --no-fmt --no-lint",
+    "fix:all": "pnpm run fix:rules && pnpm run fix:format",
+    "fix:format": "vp fmt --write",
+    "fix:rules": "vp lint --type-aware --fix",
+    "verify": "pnpm run check && pnpm run test",
     "postinstall": "bun run scripts/web.ts --best-effort"
   },
   "dependencies": {
