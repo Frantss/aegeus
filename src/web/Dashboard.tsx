@@ -3,7 +3,7 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
 import type { SeriesKey, ThemeName } from "../charts";
 import { formatMonthYear } from "../charts/svg";
-import { BreakdownCard } from "./Breakdown";
+import { BreakdownCard, type BreakdownTab } from "./Breakdown";
 import { MenuButton } from "./components";
 import { formatCount, formatDate, timelineOf } from "./data";
 import { exportChartPng } from "./exportPng";
@@ -17,6 +17,53 @@ import {
   snapshotTimes,
   type ComparePeriod,
 } from "./overview";
+
+const BREAKDOWN_CARDS: readonly {
+  id: string;
+  name: string;
+  tabs: readonly BreakdownTab[];
+}[] = [
+  {
+    id: "people",
+    name: "Authors and email domains",
+    tabs: [
+      {
+        kind: "authors",
+        title: "Authors",
+        column: "Author",
+        noun: "authors",
+        collapsedRows: 5,
+      },
+      {
+        kind: "domains",
+        title: "Email domains",
+        column: "Domain",
+        noun: "domains",
+        collapsedRows: 4,
+      },
+    ],
+  },
+  {
+    id: "files",
+    name: "Directories and extensions",
+    tabs: [
+      {
+        kind: "dirs",
+        title: "Directories",
+        column: "Directory",
+        noun: "directories",
+        collapsedRows: 5,
+      },
+      {
+        kind: "exts",
+        title: "Extensions",
+        column: "Extension",
+        noun: "extensions",
+        collapsedRows: 5,
+      },
+    ],
+  },
+];
 
 interface DashboardProps {
   data: Datasets;
@@ -188,25 +235,14 @@ export function Dashboard(props: DashboardProps) {
         />
 
         <div class="breakdowns">
-          <For
-            each={
-              [
-                ["authors", "Authors", "Author", "authors", 5],
-                ["dirs", "Directories", "Directory", "directories", 5],
-                ["exts", "Extensions", "Extension", "extensions", 5],
-                ["domains", "Email domains", "Domain", "domains", 4],
-              ] as const
-            }
-          >
-            {([kind, title, column, noun, collapsedRows]) => (
+          <For each={BREAKDOWN_CARDS}>
+            {(card) => (
               <BreakdownCard
+                id={card.id}
+                name={card.name}
+                tabs={card.tabs}
                 data={props.data}
                 theme={props.theme}
-                kind={kind}
-                title={title}
-                column={column}
-                noun={noun}
-                collapsedRows={collapsedRows}
                 selected={selected()}
                 compare={compare()}
                 latest={selected() === last()}

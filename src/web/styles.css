@@ -395,26 +395,43 @@ main:focus {
   background: var(--surface);
 }
 
-.card-head {
+.text-tabs {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-  padding: 1rem 1.5rem 0.75rem;
+  gap: 0 1.25rem;
+  margin: 0 1.5rem 0.75rem;
+  padding-top: 0.75rem;
+  border-bottom: 1px solid var(--rule);
 }
 
-.card-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 620;
-  line-height: 1.3;
-}
-
-.card-sub {
-  margin: 0.15rem 0 0;
+.text-tab {
+  min-height: 40px;
+  margin-bottom: -1px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
   color: var(--muted);
-  font-size: 0.875rem;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.text-tab:hover {
+  color: var(--ink);
+}
+
+.text-tab[aria-selected="true"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.text-tab:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
 }
 
 .card-body {
@@ -1107,7 +1124,10 @@ main:focus {
 }
 
 @media (max-width: 560px) {
-  .card-head,
+  .text-tabs {
+    margin-inline: 1rem;
+  }
+
   .card-body,
   .card-foot,
   .stat {
@@ -1142,11 +1162,6 @@ main:focus {
 
   .overview-panel {
     padding-inline: 1rem;
-  }
-
-  .card-actions {
-    min-width: 0;
-    max-width: 100%;
   }
 
   .seg {

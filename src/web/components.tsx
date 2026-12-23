@@ -1,6 +1,5 @@
 /** @jsxImportSource @solidjs/web */
-import type { JSX } from "@solidjs/web";
-import { For, Show, createSignal, onSettled } from "solid-js";
+import { For, createSignal, onSettled } from "solid-js";
 
 /** The element's width, kept current with a ResizeObserver. */
 export function useElementWidth(
@@ -25,39 +24,6 @@ export function useElementWidth(
     return () => observer.disconnect();
   });
   return [width, (next) => (element = next)];
-}
-
-interface CardProps {
-  id: string;
-  title: string;
-  subtitle?: string;
-  actions?: JSX.Element;
-  footer?: JSX.Element;
-  children: JSX.Element;
-}
-
-export function Card(props: CardProps) {
-  return (
-    <section class="card" aria-labelledby={`${props.id}-title`}>
-      <header class="card-head">
-        <div class="card-titles">
-          <h2 class="card-title" id={`${props.id}-title`}>
-            {props.title}
-          </h2>
-          <Show when={props.subtitle}>
-            {(subtitle) => <p class="card-sub">{subtitle()}</p>}
-          </Show>
-        </div>
-        <Show when={props.actions}>
-          <div class="card-actions">{props.actions}</div>
-        </Show>
-      </header>
-      <div class="card-body">{props.children}</div>
-      <Show when={props.footer}>
-        <footer class="card-foot">{props.footer}</footer>
-      </Show>
-    </section>
-  );
 }
 
 export interface MenuItem {
