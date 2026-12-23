@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
-import type { SeriesKey, ThemeName } from "../charts";
+import type { SeriesKey, ThemeName, ThemePreference } from "../charts";
 import { formatMonthYear } from "../charts/svg";
 import { BreakdownCard, type BreakdownTab } from "./Breakdown";
 import { MenuButton } from "./components";
@@ -70,8 +70,17 @@ interface DashboardProps {
   repository: string;
   revision: string;
   theme: ThemeName;
+  themePreference: ThemePreference;
+  onThemePreference: (next: ThemePreference) => void;
   alert: string | null;
 }
+
+const THEME_CHOICES: readonly { preference: ThemePreference; label: string }[] =
+  [
+    { preference: "system", label: "System" },
+    { preference: "light", label: "Light" },
+    { preference: "dark", label: "Dark" },
+  ];
 
 export function Dashboard(props: DashboardProps) {
   const stamps = createMemo(() => timelineOf(props.data));
@@ -179,8 +188,8 @@ export function Dashboard(props: DashboardProps) {
             </Show>
           </p>
         </div>
-        <Show when={stamps().length > 0}>
-          <div class="dash-actions">
+        <div class="dash-actions">
+          <Show when={stamps().length > 0}>
             <MenuButton
               id="compare-menu"
               icon="calendar"
@@ -206,8 +215,18 @@ export function Dashboard(props: DashboardProps) {
                 },
               ]}
             />
-          </div>
-        </Show>
+          </Show>
+          <MenuButton
+            id="theme-menu"
+            icon={props.themePreference}
+            label="Theme"
+            items={THEME_CHOICES.map((choice) => ({
+              label: choice.label,
+              selected: props.themePreference === choice.preference,
+              onSelect: () => props.onThemePreference(choice.preference),
+            }))}
+          />
+        </div>
       </header>
       <p class="export-status" role="status" aria-live="polite">
         {exportStatus()}

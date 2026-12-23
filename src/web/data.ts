@@ -1,11 +1,15 @@
 import type { Datasets, Series } from "../analysis/datasets";
-import { DEFAULT_THEME, isThemeName, type ThemeName } from "../charts";
+import {
+  DEFAULT_THEME_PREFERENCE,
+  isThemePreference,
+  type ThemePreference,
+} from "../charts";
 
 export interface BootPayload {
   data: Datasets | null;
   repository: string;
   ref: string;
-  theme: ThemeName;
+  theme: ThemePreference;
 }
 
 type BootResult =
@@ -49,7 +53,7 @@ export function parseBootPayload(raw: string | null): BootResult {
       data: data as Datasets | null,
       repository: typeof repository === "string" ? repository : "",
       ref: typeof ref === "string" ? ref : "",
-      theme: isThemeName(theme) ? theme : DEFAULT_THEME,
+      theme: isThemePreference(theme) ? theme : DEFAULT_THEME_PREFERENCE,
     },
   };
 }

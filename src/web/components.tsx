@@ -32,11 +32,16 @@ export interface MenuItem {
   onSelect: () => void;
 }
 
-/** A button that discloses a short list of actions or choices. */
 const MENU_ICONS = {
   calendar: "M3.5 4.5h9v8h-9zM3.5 7h9M6 3v3M10 3v3",
   download: "M8 3v7M5 7.5 8 10.5l3-3M3.5 12.5h9",
+  system: "M2.5 3.5h11v7h-11zM6 13.5h4M8 10.5v3",
+  light:
+    "M8 5.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM8 2v1.2M8 12.8V14M2 8h1.2M12.8 8H14M3.8 3.8l.85.85M11.35 11.35l.85.85M3.8 12.2l.85-.85M11.35 4.65l.85-.85",
+  dark: "M12.5 9.5A5 5 0 0 1 6.5 3.5a5 5 0 1 0 6 6z",
 } as const;
+
+/** A button that discloses a short list of actions or choices. */
 
 export function MenuButton(props: {
   id: string;

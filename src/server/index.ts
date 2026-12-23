@@ -13,7 +13,7 @@ import {
 import { openBrowser } from "./browser";
 import { EventBroadcaster } from "./events";
 import { isLoopbackRequest } from "./loopback";
-import type { ThemeName } from "../charts/themes";
+import type { ThemePreference } from "../charts/themes";
 
 export type ServeOptions = HistoryOptions & {
   readonly path: string;
@@ -23,7 +23,7 @@ export type ServeOptions = HistoryOptions & {
   readonly quiet: boolean;
   readonly database?: string;
   readonly noCache?: boolean;
-  readonly theme?: ThemeName;
+  readonly theme?: ThemePreference;
 };
 
 export interface Server {

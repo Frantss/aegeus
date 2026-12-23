@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import * as v from "valibot";
-import { DEFAULT_THEME, THEME_NAMES } from "../charts/themes";
+import { DEFAULT_THEME_PREFERENCE, THEME_PREFERENCES } from "../charts/themes";
 
 const DEFAULT_PATH = ".";
 const DEFAULT_REF = "HEAD";
@@ -57,13 +57,13 @@ Report options:
   -o, --output <path>    Output file or directory (default: ${DEFAULT_HTML_OUTPUT})
   --format <format>      Output format: html or png
   --chart <name>         PNG chart: authors, cohorts, domains, dirs, exts, survival
-  --theme <name>         Color theme: ${THEME_NAMES.join(", ")} (default: ${DEFAULT_THEME})
+  --theme <name>         Color theme: ${THEME_PREFERENCES.join(", ")} (default: ${DEFAULT_THEME_PREFERENCE}; PNG uses light for system)
 
 Serve options:
   --port <port>          Port to listen on, ${MIN_PORT}-${MAX_PORT} (default: ${DEFAULT_PORT})
   --open, --no-open      Open the dashboard in a browser (default: open)
   --watch, --no-watch    Re-analyze when the repository changes (default: watch)
-  --theme <name>         Color theme: ${THEME_NAMES.join(", ")} (default: ${DEFAULT_THEME})
+  --theme <name>         Color theme: ${THEME_PREFERENCES.join(", ")} (default: ${DEFAULT_THEME_PREFERENCE})
 
 Inspect options:
   --limit <count>        Maximum number of results
@@ -102,7 +102,7 @@ const cacheEntries = {
 };
 
 function themeMessage(): string {
-  return `must be one of ${THEME_NAMES.join(", ")}`;
+  return `must be one of ${THEME_PREFERENCES.join(", ")}`;
 }
 
 const AnalyzeCommandSchema = v.object({
@@ -126,7 +126,7 @@ const ServeCommandSchema = v.object({
   ),
   open: v.boolean(),
   watch: v.boolean(),
-  theme: v.picklist(THEME_NAMES, themeMessage()),
+  theme: v.picklist(THEME_PREFERENCES, themeMessage()),
 });
 
 const ReportCommandSchema = v.object({
@@ -137,7 +137,7 @@ const ReportCommandSchema = v.object({
   output: v.string(),
   format: v.picklist(["html", "png"]),
   chart: v.optional(v.picklist(DATASET_KEYS)),
-  theme: v.picklist(THEME_NAMES, themeMessage()),
+  theme: v.picklist(THEME_PREFERENCES, themeMessage()),
 });
 
 const InspectCommandSchema = v.object({
@@ -576,7 +576,7 @@ export async function parseCommand(argv: string[]): Promise<Command> {
       port: values["port"] ?? DEFAULT_PORT,
       open: values["open"] ?? true,
       watch: values["watch"] ?? true,
-      theme: values["theme"] ?? DEFAULT_THEME,
+      theme: values["theme"] ?? DEFAULT_THEME_PREFERENCE,
     });
   }
   if (name === "report") {
@@ -586,7 +586,7 @@ export async function parseCommand(argv: string[]): Promise<Command> {
       ...historyValues(values),
       ...cacheValues(values),
       ...resolveReportOptions(values),
-      theme: values["theme"] ?? DEFAULT_THEME,
+      theme: values["theme"] ?? DEFAULT_THEME_PREFERENCE,
     });
   }
   return validate(AnalyzeCommandSchema, {

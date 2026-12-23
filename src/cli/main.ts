@@ -278,7 +278,7 @@ async function writePngReports(
   datasets: Datasets,
   signal: AbortSignal,
 ): Promise<void> {
-  const { renderChart } = await import("../charts");
+  const { renderChart, resolveTheme } = await import("../charts");
   const { renderPng } = await import("../report/png");
   const keys: readonly DatasetKey[] =
     command.chart === undefined ? DATASET_KEYS : [command.chart];
@@ -302,7 +302,7 @@ async function writePngReports(
       const svg = renderChart(datasets, key, {
         width: PNG_WIDTH,
         height: PNG_HEIGHT,
-        theme: command.theme,
+        theme: resolveTheme(command.theme),
       });
       const png = await renderPng(svg);
       throwIfAborted(signal);

@@ -3,6 +3,7 @@ import { Show, createMemo, createSignal, onSettled } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
 import { Dashboard } from "./Dashboard";
 import { isDatasets, parseBootPayload, type BootPayload } from "./data";
+import { useTheme } from "./theme";
 
 type StatusKind = "idle" | "loading" | "ready" | "warn" | "error";
 
@@ -79,6 +80,7 @@ function UnavailableScreen(props: { message: string }) {
 }
 
 function LiveApp(props: { initial: BootPayload }) {
+  const { preference, theme, setPreference } = useTheme(props.initial.theme);
   const live = createMemo(() => props.initial.data === null);
   const [data, setData] = createSignal<Datasets | null>(
     () => props.initial.data,
@@ -227,7 +229,9 @@ function LiveApp(props: { initial: BootPayload }) {
             data={datasets()}
             repository={props.initial.repository}
             revision={props.initial.ref}
-            theme={props.initial.theme}
+            theme={theme()}
+            themePreference={preference()}
+            onThemePreference={setPreference}
             alert={failure() ?? notice()}
           />
         )}

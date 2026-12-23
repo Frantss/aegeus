@@ -2,6 +2,13 @@ export const THEME_NAMES = ["light", "dark"] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 export const DEFAULT_THEME: ThemeName = "light";
 
+/** A viewer's choice: a theme, or "system" to follow the operating system. */
+export const THEME_PREFERENCES = ["system", ...THEME_NAMES] as const;
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = "system";
+/** The localStorage key that keeps a viewer's preference between visits. */
+export const THEME_STORAGE_KEY = "aegeus-theme";
+
 /** Colors for the report page. Each key becomes the CSS variable `--<kebab-case key>`. */
 export interface PageColors {
   paper: string;
@@ -154,19 +161,49 @@ export function isThemeName(value: unknown): value is ThemeName {
   );
 }
 
+export function isThemePreference(value: unknown): value is ThemePreference {
+  return (
+    typeof value === "string" &&
+    (THEME_PREFERENCES as readonly string[]).includes(value)
+  );
+}
+
+/** The theme a preference shows; "system" follows `prefersDark`. */
+export function resolveTheme(
+  preference: ThemePreference,
+  prefersDark = false,
+): ThemeName {
+  if (preference !== "system") return preference;
+  return prefersDark ? "dark" : "light";
+}
+
 export function getTheme(name: ThemeName = DEFAULT_THEME): Theme {
   return THEMES[name];
 }
 
-/** The page colors as a CSS rule, so the report stylesheet itself stays theme-free. */
-export function themeCss(theme: Theme): string {
+function declarations(theme: Theme): string {
   const variables = Object.entries(theme.page)
     .map(
       ([key, value]) =>
         `--${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}: ${value};`,
     )
     .join(" ");
-  return `:root { color-scheme: ${theme.colorScheme}; ${variables} }`;
+  return `color-scheme: ${theme.colorScheme}; ${variables}`;
+}
+
+/**
+ * The page colors for every theme as CSS, so the report stylesheet itself stays
+ * theme-free. The root follows the system color scheme unless `data-theme` names
+ * a theme.
+ */
+export function themeCss(): string {
+  return [
+    `:root { ${declarations(LIGHT)} }`,
+    `@media (prefers-color-scheme: dark) { :root { ${declarations(DARK)} } }`,
+    ...THEME_NAMES.map(
+      (name) => `:root[data-theme="${name}"] { ${declarations(THEMES[name])} }`,
+    ),
+  ].join("\n");
 }
 
 /** Mixes two `#rrggbb` colors; `amount` 0 gives `from`, 1 gives `to`. */
