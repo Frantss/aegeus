@@ -1,8 +1,6 @@
 .change-chart {
-  background: var(--surface);
   color: var(--ink);
-  border-radius: 10px;
-  padding: 12px 18px 15px;
+  padding: 12px 18px 16px;
   min-width: 0;
 }
 .change-chart[data-change-theme="dark"] {
@@ -20,10 +18,11 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--rule);
 }
 .change-head h2 {
-  font-size: 0.9rem;
+  font-size: 1rem;
   margin: 0;
 }
 .change-controls {
@@ -31,25 +30,6 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-left: auto;
-}
-.change-controls label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.75rem;
-}
-.change-controls select {
-  min-height: 44px;
-  max-width: 100%;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--rule-strong);
-  border-radius: 4px;
-}
-.change-controls select:focus-visible,
-.change-plot:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
 }
 .change-note,
 .change-empty,

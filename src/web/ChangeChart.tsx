@@ -118,7 +118,7 @@ export function ChangeChart(props: ChangeChartProps) {
           {mode() === "growth" ? "Growth vs churn" : "Attribution turnover"}
         </h2>
         <div class="change-controls">
-          <label>
+          <label class="field">
             View{" "}
             <select
               value={mode()}
@@ -132,7 +132,7 @@ export function ChangeChart(props: ChangeChartProps) {
             </select>
           </label>
           <Show when={mode() === "turnover"}>
-            <label>
+            <label class="field">
               Interval{" "}
               <select
                 value={granularity()}
@@ -148,7 +148,7 @@ export function ChangeChart(props: ChangeChartProps) {
               </select>
             </label>
           </Show>
-          <label>
+          <label class="field">
             Range{" "}
             <select
               value={range()}

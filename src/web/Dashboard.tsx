@@ -115,7 +115,9 @@ export function Dashboard(props: DashboardProps) {
     <>
       <Show when={(props.repositories?.length ?? 0) > 1}>
         <div class="shell repository-picker">
-          <label for="repository-select">Repository</label>
+          <label class="field" for="repository-select">
+            Repository
+          </label>
           <select
             id="repository-select"
             value={active()?.id}
@@ -409,7 +411,7 @@ function DashboardContent(props: DashboardProps) {
         {exportStatus()}
       </p>
 
-      <nav class="dashboard-views" aria-label="Dashboard views">
+      <nav class="seg dashboard-views" aria-label="Dashboard views">
         <For
           each={[
             { id: "overview", label: "Overview" },
@@ -422,6 +424,7 @@ function DashboardContent(props: DashboardProps) {
           {(item) => (
             <button
               type="button"
+              class="seg-button"
               aria-pressed={view() === item.id ? "true" : "false"}
               onClick={() => {
                 setPlaying(false);
@@ -447,6 +450,7 @@ function DashboardContent(props: DashboardProps) {
             <div class="playback-buttons">
               <button
                 type="button"
+                class="button"
                 onClick={() => select(selected() - 1)}
                 disabled={selected() <= 0}
               >
@@ -454,6 +458,7 @@ function DashboardContent(props: DashboardProps) {
               </button>
               <button
                 type="button"
+                class="button"
                 onClick={togglePlayback}
                 disabled={last() < 1}
               >
@@ -461,12 +466,13 @@ function DashboardContent(props: DashboardProps) {
               </button>
               <button
                 type="button"
+                class="button"
                 onClick={() => select(selected() + 1)}
                 disabled={selected() >= last()}
               >
                 Next
               </button>
-              <label>
+              <label class="field">
                 Speed{" "}
                 <select
                   value={speed()}
@@ -481,7 +487,7 @@ function DashboardContent(props: DashboardProps) {
                 </select>
               </label>
             </div>
-            <label class="playback-scrub">
+            <label class="field playback-scrub">
               Snapshot{" "}
               <input
                 type="range"
@@ -492,9 +498,11 @@ function DashboardContent(props: DashboardProps) {
                 aria-valuetext={formatDate(stamps()[selected()])}
                 onInput={(event) => select(Number(event.currentTarget.value))}
               />{" "}
-              <span>{formatDate(stamps()[selected()])}</span>
+              <span class="playback-date">
+                {formatDate(stamps()[selected()])}
+              </span>
             </label>
-            <p>
+            <p class="playback-note">
               Charts keep the full-history scale. Code half-life uses the full
               history.
             </p>

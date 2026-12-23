@@ -47,7 +47,7 @@ function TopBar(props: TopBarProps) {
             </div>
             <Show when={props.canDownload}>
               <a
-                class="button button-quiet"
+                class="button"
                 href="/report.html"
                 download="aegeus-report.html"
               >

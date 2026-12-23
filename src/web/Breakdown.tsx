@@ -155,7 +155,7 @@ export function BreakdownCard(props: BreakdownCardProps) {
       >
         <div class="share-shift-heading">
           <span>Share change since {props.compareDate}</span>
-          <label>
+          <label class="field">
             Sort{" "}
             <select
               aria-label="Sort share change"

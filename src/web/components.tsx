@@ -87,7 +87,7 @@ export function MenuButton(props: {
     >
       <button
         type="button"
-        class="button button-quiet"
+        class="button button-ghost"
         ref={(element) => (button = element)}
         aria-expanded={open() ? "true" : "false"}
         aria-controls={`${props.id}-list`}
