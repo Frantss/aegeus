@@ -1,0 +1,203 @@
+/** @jsxImportSource @solidjs/web */
+import { createMemo, createSignal, For, Show } from "solid-js";
+import type { Datasets } from "../analysis/datasets";
+import { getTheme, type ThemeName } from "../charts";
+import { formatCount, formatDate } from "./data";
+import { snapshotTimes, timeFraction } from "./overview";
+import { extensionChoices, pairValues } from "./comparison-data";
+import "./comparison.css";
+
+export function LanguageComparison(props: {
+  data: Datasets;
+  theme: ThemeName;
+  selected: number;
+}) {
+  const choices = createMemo(() => extensionChoices(props.data.exts));
+  const [first, setFirst] = createSignal<string | null>(null);
+  const [second, setSecond] = createSignal<string | null>(null);
+  const [mode, setMode] = createSignal<"share" | "lines">("share");
+  const a = () =>
+    choices().find((choice) => choice.name === first()) ?? choices()[0];
+  const b = () =>
+    choices().find(
+      (choice) => choice.name === second() && choice.name !== a()?.name,
+    ) ?? choices().find((choice) => choice.name !== a()?.name);
+  const times = createMemo(() => snapshotTimes(props.data.exts.ts));
+  const index = () =>
+    Math.max(0, Math.min(props.data.exts.ts.length - 1, props.selected));
+  const values = (i: number) =>
+    pairValues(props.data.exts, a()?.indexes ?? [], b()?.indexes ?? [], i);
+  const maximum = createMemo(() =>
+    Math.max(
+      1,
+      ...props.data.exts.ts.map((_, i) => {
+        const v = values(i);
+        return v.first + v.second;
+      }),
+    ),
+  );
+  const points = (which: "first" | "second") =>
+    props.data.exts.ts.map((_, i) => {
+      const v = values(i);
+      const amount =
+        mode() === "share"
+          ? which === "first"
+            ? v.firstShare
+            : v.secondShare
+          : (v[which] / maximum()) * 100;
+      return amount === null
+        ? null
+        : { x: 50 + timeFraction(times(), i) * 900, y: 210 - amount * 1.8 };
+    });
+  const segments = (which: "first" | "second") => {
+    const result: string[] = [];
+    let segment: string[] = [];
+    for (const point of points(which)) {
+      if (point === null) {
+        if (segment.length) result.push(segment.join(" "));
+        segment = [];
+      } else segment.push(`${point.x},${point.y}`);
+    }
+    if (segment.length) result.push(segment.join(" "));
+    return result;
+  };
+  const color = (i: number) => getTheme(props.theme).chart.categorical[i]!;
+  return (
+    <section class="card language-comparison" aria-label="Extension comparison">
+      <div class="comparison-heading">
+        <h2>Extension comparison</h2>
+        <label>
+          Measurement{" "}
+          <select
+            value={mode()}
+            onChange={(event) =>
+              setMode(event.currentTarget.value as "share" | "lines")
+            }
+          >
+            <option value="share">Share of pair</option>
+            <option value="lines">Lines</option>
+          </select>
+        </label>
+      </div>
+      <Show
+        when={a() && b() && props.data.exts.ts.length > 0}
+        fallback={
+          <p>
+            At least two extension categories and one snapshot are needed for
+            comparison.
+          </p>
+        }
+      >
+        <div class="comparison-selects">
+          <For each={[0, 1]}>
+            {(position) => (
+              <label>
+                <span style={{ color: color(position) }}>●</span>{" "}
+                {position === 0 ? "First family" : "Second family"}{" "}
+                <select
+                  value={position === 0 ? a()?.name : b()?.name}
+                  onChange={(event) =>
+                    position === 0
+                      ? setFirst(event.currentTarget.value)
+                      : setSecond(event.currentTarget.value)
+                  }
+                >
+                  <For each={choices()}>
+                    {(choice) => (
+                      <option
+                        value={choice.name}
+                        disabled={
+                          choice.name ===
+                          (position === 0 ? b()?.name : a()?.name)
+                        }
+                      >
+                        {choice.name || "No extension"}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
+            )}
+          </For>
+        </div>
+        <p class="comparison-unit">
+          {mode() === "share"
+            ? "Share of the two selected families; unavailable when both have zero lines."
+            : "Lines in each selected family."}
+        </p>
+        <svg
+          class="comparison-chart"
+          viewBox="0 0 1000 240"
+          role="img"
+          aria-label="Selected extension families over sampled history"
+        >
+          <For each={[0, 25, 50, 75, 100]}>
+            {(tick) => (
+              <g>
+                <line
+                  x1="50"
+                  x2="950"
+                  y1={210 - tick * 1.8}
+                  y2={210 - tick * 1.8}
+                  stroke={getTheme(props.theme).chart.grid}
+                />
+                <text
+                  x="44"
+                  y={214 - tick * 1.8}
+                  text-anchor="end"
+                  fill={getTheme(props.theme).chart.mutedInk}
+                  font-size="12"
+                >
+                  {mode() === "share"
+                    ? `${tick}%`
+                    : formatCount((maximum() * tick) / 100)}
+                </text>
+              </g>
+            )}
+          </For>
+          <For each={["first", "second"] as const}>
+            {(which, position) => (
+              <For each={segments(which)}>
+                {(segment) => (
+                  <polyline
+                    points={segment}
+                    fill="none"
+                    stroke={color(position())}
+                    stroke-width="2"
+                    vector-effect="non-scaling-stroke"
+                  />
+                )}
+              </For>
+            )}
+          </For>
+          <line
+            x1={50 + timeFraction(times(), index()) * 900}
+            x2={50 + timeFraction(times(), index()) * 900}
+            y1="30"
+            y2="210"
+            stroke={getTheme(props.theme).chart.mutedInk}
+            stroke-width="1"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+        <div class="comparison-readout" aria-live="polite">
+          <strong>{formatDate(props.data.exts.ts[index()])}</strong>
+          <span>
+            {a()?.name || "No extension"}: {formatCount(values(index()).first)}{" "}
+            lines
+            {mode() === "share"
+              ? ` (${values(index()).firstShare === null ? "unavailable" : `${values(index()).firstShare!.toFixed(2)}%`})`
+              : ""}
+          </span>
+          <span>
+            {b()?.name || "No extension"}: {formatCount(values(index()).second)}{" "}
+            lines
+            {mode() === "share"
+              ? ` (${values(index()).secondShare === null ? "unavailable" : `${values(index()).secondShare!.toFixed(2)}%`})`
+              : ""}
+          </span>
+        </div>
+      </Show>
+    </section>
+  );
+}
