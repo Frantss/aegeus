@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
 import type { Datasets, Series } from "../src/analysis/datasets";
-import { chartSeries, renderChart, survivalCurve } from "../src/charts";
+import {
+  chartPlotArea,
+  chartSeries,
+  getTheme,
+  renderChart,
+  survivalCurve,
+  THEME_NAMES,
+} from "../src/charts";
 
 const SECONDS_PER_YEAR = 365.25 * 24 * 60 * 60;
 
@@ -32,7 +39,7 @@ test("renders a self-contained SVG for empty datasets", () => {
   expect(svg).toContain('width="720"');
   expect(svg).toContain('height="420"');
   expect(svg).toContain('viewBox="0 0 720 420"');
-  expect(svg).toContain('fill="#ffffff"');
+  expect(svg).toContain(`fill="${getTheme().chart.surface}"`);
   expect(svg).toContain('role="img"');
   expect(svg).toContain("No data available");
   expect(svg).toEndWith("</svg>");
@@ -139,10 +146,17 @@ test("filters hidden labels before normalizing", () => {
     normalized: true,
   });
 
+  const area = chartPlotArea(data, "authors", {
+    hidden: ["Alice"],
+    normalized: true,
+  });
   expect(svg).toContain("Visible series: Bob.");
   expect(svg).toContain("100%");
-  expect(svg).toContain(`M56 59 L698 59`);
-  expect(svg).not.toContain(`M56 272.75`);
+  expect(svg).toContain(
+    `M${area.plotLeft} ${area.plotTop} L${area.plotRight} ${area.plotTop}`,
+  );
+  expect(svg).toContain("Bob wrote 100% of the lines shown.");
+  expect(svg).not.toContain("Alice");
 });
 
 test("produces deterministic ids and markup for the same input", () => {
@@ -285,7 +299,110 @@ test("renders survival curves and their summary", () => {
   });
 
   expect(svg).toContain("still present");
-  expect(svg).toContain("All lines");
+  expect(svg).toContain("Half of new lines are gone within 2 years.");
+  expect(svg).toContain(">1y<");
   expect(svg).toContain("100%");
   expect(svg).not.toContain("NaN");
+});
+
+test("applies each theme's surface and text colors", () => {
+  const data = makeDatasets({
+    authors: stacked(["Alice"], [[1, 2]], TS),
+  });
+  for (const name of THEME_NAMES) {
+    const theme = getTheme(name);
+    const svg = renderChart(data, "authors", { theme: name });
+    expect(svg).toContain(`fill="${theme.chart.surface}"`);
+    expect(svg).toContain(`fill="${theme.chart.ink}"`);
+    expect(svg).toContain(theme.chart.categorical[0]!);
+  }
+});
+
+test("orders cohorts oldest first along the theme's cohort ramp", () => {
+  const data = makeDatasets({
+    cohorts: stacked(
+      ["2022", "2020", "2021"],
+      [
+        [1, 9],
+        [5, 1],
+        [3, 3],
+      ],
+      TS,
+    ),
+  });
+  for (const name of THEME_NAMES) {
+    const theme = getTheme(name);
+    const series = chartSeries(data, "cohorts", theme);
+    expect(series.map((entry) => entry.label)).toEqual([
+      "2020",
+      "2021",
+      "2022",
+    ]);
+    expect(series[0]!.color).toBe(theme.chart.cohortRamp[0]);
+    expect(series[2]!.color).toBe(theme.chart.cohortRamp[1]);
+  }
+  expect(renderChart(data, "cohorts")).toContain(
+    "2022 is 69% of current lines.",
+  );
+});
+
+test("names the largest series at the latest snapshot in the footer", () => {
+  const data = makeDatasets({
+    exts: stacked(
+      [".ts", ".js"],
+      [
+        [1, 3],
+        [5, 1],
+      ],
+      TS,
+    ),
+  });
+  const svg = renderChart(data, "exts");
+  expect(svg).toContain(".ts files are 75% of current lines.");
+  expect(svg).toContain("Jan 2020 – Jan 2021");
+});
+
+test("smooths sparse histories without crossing layers or going negative", () => {
+  const ts = [
+    "2020-01-01T00:00:00",
+    "2020-04-01T00:00:00",
+    "2020-07-01T00:00:00",
+    "2020-10-01T00:00:00",
+  ];
+  const data = makeDatasets({
+    authors: stacked(
+      ["Alice", "Bob"],
+      [
+        [0, 10, 0, 10],
+        [5, 0, 5, 0],
+      ],
+      ts,
+    ),
+  });
+  const svg = renderChart(data, "authors");
+  const area = chartPlotArea(data, "authors");
+  const edges = [...svg.matchAll(/<path d="(M[^"]*)" fill="none"/g)].map(
+    (match) =>
+      match[1]!
+        .split(/ (?=[ML])/)
+        .map((command) => command.slice(1).split(" ").map(Number)),
+  );
+  expect(edges.length).toBeGreaterThan(0);
+  const points = edges.flat();
+  expect(points.length).toBeGreaterThan(ts.length * 2);
+  for (const [, y] of points) {
+    expect(y!).toBeLessThanOrEqual(area.plotBottom + 1e-6);
+    expect(y!).toBeGreaterThanOrEqual(area.plotTop - 1e-6);
+  }
+});
+
+test("reports the plot area that renderChart draws into", () => {
+  const data = makeDatasets({
+    authors: stacked(["Alice"], [[2, 2]], TS),
+  });
+  const area = chartPlotArea(data, "authors", { width: 600, height: 360 });
+  const svg = renderChart(data, "authors", { width: 600, height: 360 });
+  expect(svg).toContain(`M${area.plotLeft} `);
+  expect(svg).toContain(` L${area.plotRight} `);
+  expect(area.plotBottom).toBeGreaterThan(area.plotTop);
 });

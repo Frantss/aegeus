@@ -1,11 +1,15 @@
 /** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
-import { chartSeries, renderChart } from "../charts";
+import {
+  chartPlotArea,
+  chartSeries,
+  renderChart,
+  type ChartOptions,
+} from "../charts";
 import { DataTable } from "./DataTable";
 import {
   CHART_TABS,
-  chartGeometry,
   chartHasData,
   clampIndex,
   defaultSurvivalIndex,
@@ -143,15 +147,18 @@ export function ChartExplorer(props: ChartExplorerProps) {
     return 600;
   });
 
+  const chartOptions = createMemo((): ChartOptions => ({
+    width: chartWidth(),
+    height: chartHeight(),
+    normalized: !isSurvival() && normalized(),
+    hidden: isSurvival() ? [] : hiddenActive(),
+  }));
+
   const marker = createMemo(() => {
     if (!hasData() || allHidden()) return null;
     const width = chartWidth();
     const height = chartHeight();
-    const geometry = chartGeometry(
-      width,
-      height,
-      isSurvival() ? 1 : visibleSeries().length,
-    );
+    const geometry = chartPlotArea(props.data, activeKey(), chartOptions());
     const plotWidth = geometry.plotRight - geometry.plotLeft;
     if (plotWidth <= 0) return null;
     let fraction: number;
@@ -199,12 +206,7 @@ export function ChartExplorer(props: ChartExplorerProps) {
 
   const svgMarkup = createMemo(() => {
     if (!hasData() || allHidden()) return "";
-    return renderChart(props.data, activeKey(), {
-      width: chartWidth(),
-      height: chartHeight(),
-      normalized: !isSurvival() && normalized(),
-      hidden: isSurvival() ? [] : hiddenActive(),
-    });
+    return renderChart(props.data, activeKey(), chartOptions());
   });
 
   const instructions = createMemo(() =>

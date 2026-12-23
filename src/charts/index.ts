@@ -5,28 +5,41 @@ import {
   sampleIndices,
   survivalCurve,
   type ChartSeries,
+  type SurvivalPoint,
 } from "./series";
 import {
   escapeXml,
   formatDateTick,
+  formatMonthYear,
   formatPercent,
   formatValue,
-  formatYearTick,
+  measureLabel,
   niceTicks,
   parseTimestamp,
   pathFromPoints,
   round2,
   truncateLabel,
 } from "./svg";
+import { getTheme, type Theme, type ThemeName } from "./themes";
 
 export { chartSeries, survivalCurve };
 export type { ChartSeries, SurvivalPoint } from "./series";
+export * from "./themes";
 
 export interface ChartOptions {
   width?: number;
   height?: number;
   normalized?: boolean;
   hidden?: string[];
+  theme?: ThemeName;
+}
+
+/** Where the plot sits inside a chart, so an overlay can line up with it. */
+export interface PlotArea {
+  plotLeft: number;
+  plotRight: number;
+  plotTop: number;
+  plotBottom: number;
 }
 
 const TITLES: Record<keyof Datasets, string> = {
@@ -35,30 +48,56 @@ const TITLES: Record<keyof Datasets, string> = {
   domains: "Lines of code by email domain",
   dirs: "Lines of code by directory",
   exts: "Lines of code by file extension",
-  survival: "% of lines still present in code after n years",
+  survival: "Share of lines still present after n years",
 };
 
 const FONT_FAMILY =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
-const INK = "#0f172a";
-const BODY_INK = "#334155";
-const MUTED_INK = "#64748b";
-const GRID = "#e2e8f0";
-const AXIS = "#cbd5e1";
-const ACCENT = "#087f73";
+const TICK_SIZE = 11;
+const FOOTER_SIZE = 12.5;
+const LEGEND_ROW = 18;
+const LEGEND_GAP = 18;
+const LEGEND_DOT = 8;
+const SMOOTH_STEP_PX = 3;
+const SMOOTH_MIN_SEGMENT_PX = 8;
+const MIN_VISIBLE_PX = 0.75;
 
-interface Layout {
+interface LegendItem {
+  label: string;
+  fullLabel: string;
+  color: string;
+  width: number;
+}
+
+interface Layout extends PlotArea {
   width: number;
   height: number;
   padding: number;
-  plotLeft: number;
-  plotRight: number;
-  plotTop: number;
-  plotBottom: number;
   titleSize: number;
-  legendColumns: number;
-  legendColumnWidth: number;
-  legendHeight: number;
+  legendFontSize: number;
+  legendTop: number;
+  legendRows: LegendItem[][];
+  footerBaseline: number;
+}
+
+interface Prepared {
+  key: keyof Datasets;
+  theme: Theme;
+  width: number;
+  height: number;
+  title: string;
+  normalized: boolean;
+  anyHidden: boolean;
+  source?: Series;
+  series: ChartSeries[];
+  curve: SurvivalPoint[];
+  footer: Footer | null;
+  layout: Layout;
+}
+
+interface Footer {
+  insight: string;
+  range: string;
 }
 
 export function renderChart(
@@ -66,43 +105,95 @@ export function renderChart(
   key: keyof Datasets,
   options: ChartOptions = {},
 ): string {
+  const chart = prepare(data, key, options);
+  if (key === "survival") {
+    return chart.curve.length === 0
+      ? renderEmpty(chart)
+      : renderSurvival(chart);
+  }
+  if (chart.source === undefined || chart.series.length === 0) {
+    return renderEmpty(chart);
+  }
+  return renderStacked(chart) ?? renderEmpty(chart);
+}
+
+/** The plot box `renderChart` uses for the same arguments. */
+export function chartPlotArea(
+  data: Datasets,
+  key: keyof Datasets,
+  options: ChartOptions = {},
+): PlotArea {
+  const { plotLeft, plotRight, plotTop, plotBottom } = prepare(
+    data,
+    key,
+    options,
+  ).layout;
+  return { plotLeft, plotRight, plotTop, plotBottom };
+}
+
+function prepare(
+  data: Datasets,
+  key: keyof Datasets,
+  options: ChartOptions,
+): Prepared {
+  const theme = getTheme(options.theme);
   const width = dimension(options.width, 720, 280, 2400);
   const height = dimension(options.height, 420, 220, 1600);
   const title = TITLES[key] ?? "Chart";
+  const hidden = new Set(options.hidden ?? []);
+  const normalized = options.normalized === true && key !== "survival";
+
   if (key === "survival") {
-    return renderSurvival(data.survival, width, height, title);
+    const curve = survivalCurve(data.survival);
+    const footer =
+      curve.length === 0
+        ? null
+        : { insight: survivalInsight(curve), range: "" };
+    return {
+      key,
+      theme,
+      width,
+      height,
+      title,
+      normalized,
+      anyHidden: false,
+      series: [],
+      curve,
+      footer,
+      layout: createLayout(width, height, [], footer !== null),
+    };
   }
 
-  const hidden = new Set(options.hidden ?? []);
   const source = data[key];
-  if (source === undefined) return renderEmpty(width, height, title);
-  const series = chartSeries(data, key).filter(
+  const series = chartSeries(data, key, theme).filter(
     (entry) => !hidden.has(entry.label),
   );
-  return renderStacked(
-    source,
-    series,
+  const anyHidden = series.length < chartSeries(data, key, theme).length;
+  const footer =
+    source === undefined || series.length === 0
+      ? null
+      : stackedFooter(key, source, series, anyHidden);
+  return {
+    key,
+    theme,
     width,
     height,
     title,
-    options.normalized === true,
-  );
+    normalized,
+    anyHidden,
+    source,
+    series,
+    curve: [],
+    footer,
+    layout: createLayout(width, height, series, footer !== null),
+  };
 }
 
-function renderStacked(
-  source: Series,
-  series: readonly ChartSeries[],
-  width: number,
-  height: number,
-  title: string,
-  normalized: boolean,
-): string {
-  const timestamps = source.ts;
-  if (series.length === 0 || timestamps.length === 0) {
-    return renderEmpty(width, height, title);
-  }
+function renderStacked(chart: Prepared): string | null {
+  const { layout, series, normalized } = chart;
+  const timestamps = chart.source!.ts;
+  if (timestamps.length === 0) return null;
 
-  const layout = createLayout(width, height, series.length);
   const plotWidth = layout.plotRight - layout.plotLeft;
   const plotHeight = layout.plotBottom - layout.plotTop;
   const maxPoints = clamp(Math.round(plotWidth * 2), 240, 4000);
@@ -125,8 +216,12 @@ function renderStacked(
     return layout.plotLeft + (index / (timestamps.length - 1)) * plotWidth;
   };
 
-  const columns = indices.map((index) => {
-    const values = series.map((entry) => entry.values[index] ?? 0);
+  const sampled = smoothColumns(
+    indices.map(xAt),
+    series.map((entry) => indices.map((index) => entry.values[index] ?? 0)),
+  );
+  const columns = sampled.xs.map((_, position) => {
+    const values = sampled.layers.map((layer) => layer[position]!);
     const total = values.reduce((sum, value) => sum + value, 0);
     if (!normalized) return { values, total };
     if (total <= 0) return { values: values.map(() => 0), total: 0 };
@@ -135,81 +230,112 @@ function renderStacked(
   const maximum = normalized
     ? 100
     : columns.reduce((top, column) => Math.max(top, column.total), 0);
-  if (!(maximum > 0)) return renderEmpty(width, height, title);
+  if (!(maximum > 0)) return null;
 
   const ticks = normalized ? [0, 25, 50, 75, 100] : niceTicks(maximum, 4);
   const yMax = ticks[ticks.length - 1]!;
   const yAt = (value: number): number =>
     layout.plotBottom - (value / yMax) * plotHeight;
 
-  const body: string[] = [];
-  body.push(background(width, height));
-  body.push(titleText(title, layout));
-  body.push(yAxisLabels(ticks, yAt, layout, normalized));
-  body.push(xAxisLabels(timestamps, times, timed, timeMin, timeMax, layout));
+  const body: string[] = [
+    background(chart),
+    titleText(chart),
+    yAxis(ticks, yAt, chart, normalized),
+    xAxisLabels(timestamps, times, timed, timeMin, timeMax, chart),
+  ];
 
-  if (indices.length === 1) {
-    const x = xAt(indices[0]!);
+  const style = layerStyle(chart);
+  const fills: string[] = [];
+  const strokes: string[] = [];
+  if (sampled.xs.length === 1) {
+    const x = sampled.xs[0]!;
+    const barWidth = Math.min(14, Math.max(5, plotWidth * 0.04));
     let base = 0;
-    const barWidth = Math.min(12, Math.max(4, plotWidth * 0.04));
     for (let layer = 0; layer < series.length; layer++) {
-      const value = columns[0]!.values[layer] ?? 0;
-      const top = base + value;
+      const top = base + (columns[0]!.values[layer] ?? 0);
       const y = yAt(top);
-      const yBase = yAt(base);
-      body.push(
-        `<rect x="${round2(x - barWidth / 2)}" y="${round2(y)}" width="${round2(barWidth)}" height="${round2(Math.max(0, yBase - y))}" fill="${series[layer]!.color}" fill-opacity="0.88" stroke="#ffffff" stroke-width="0.8"/>`,
+      const color = series[layer]!.color;
+      fills.push(
+        `<rect x="${round2(x - barWidth / 2)}" y="${round2(y)}" width="${round2(barWidth)}" height="${round2(Math.max(0, yAt(base) - y))}" fill="${color}" fill-opacity="${style.fillOpacity}"/>`,
+      );
+      strokes.push(
+        `<line x1="${round2(x - barWidth / 2)}" y1="${round2(y)}" x2="${round2(x + barWidth / 2)}" y2="${round2(y)}" stroke="${style.stroke ?? color}" stroke-width="${style.strokeWidth}"/>`,
       );
       base = top;
     }
   } else {
-    let base = indices.map(() => 0);
+    let base = sampled.xs.map(() => 0);
     for (let layer = 0; layer < series.length; layer++) {
       const tops = base.map(
         (value, position) => value + (columns[position]!.values[layer] ?? 0),
       );
       const upper = tops.map((value, position) => ({
-        x: xAt(indices[position]!),
+        x: sampled.xs[position]!,
         y: yAt(value),
       }));
       const lower = base
-        .map((value, position) => ({
-          x: xAt(indices[position]!),
-          y: yAt(value),
-        }))
+        .map((value, position) => ({ x: sampled.xs[position]!, y: yAt(value) }))
         .reverse();
-      const path = `${pathFromPoints(upper)} L${round2(lower[0]!.x)} ${round2(lower[0]!.y)} ${pathFromPoints(lower.slice(1)).replace(/^M/, "L")} Z`;
-      body.push(
-        `<path d="${path}" fill="${series[layer]!.color}" fill-opacity="0.86" stroke="#ffffff" stroke-width="0.8" stroke-linejoin="round"/>`,
+      const color = series[layer]!.color;
+      fills.push(
+        `<path d="${pathFromPoints(upper)} ${pathFromPoints(lower).replace(/^M/, "L")} Z" fill="${color}" fill-opacity="${style.fillOpacity}"/>`,
       );
+      const edge = visibleRuns(upper, lower.slice().reverse())
+        .map((run) => pathFromPoints(run))
+        .join(" ");
+      if (edge !== "") {
+        strokes.push(
+          `<path d="${edge}" fill="none" stroke="${style.stroke ?? color}" stroke-width="${style.strokeWidth}" stroke-linejoin="round" stroke-linecap="round"/>`,
+        );
+      }
       base = tops;
     }
   }
-
-  body.push(legend(series, layout));
-  body.push(axisLine(layout));
-  return wrapSvg(
-    width,
-    height,
-    title,
-    summaryForStacked(title, timestamps, series),
-    body,
-  );
+  body.push(...fills, ...strokes, legend(chart), footerText(chart));
+  return wrapSvg(chart, summaryForStacked(chart, timestamps), body);
 }
 
-function renderSurvival(
-  data: Datasets["survival"],
-  width: number,
-  height: number,
-  title: string,
-): string {
-  const curve = survivalCurve(data);
-  if (curve.length === 0) return renderEmpty(width, height, title);
+/**
+ * Categorical layers are tints with a line in their own color. Cohorts are an
+ * ordered ramp, so they read better as solid bands split by thin gaps.
+ */
+function layerStyle(chart: Prepared): {
+  fillOpacity: number;
+  stroke?: string;
+  strokeWidth: number;
+} {
+  if (chart.key === "cohorts") {
+    return {
+      fillOpacity: 0.92,
+      stroke: chart.theme.chart.surface,
+      strokeWidth: 1,
+    };
+  }
+  return { fillOpacity: chart.theme.chart.areaOpacity, strokeWidth: 1.5 };
+}
 
-  const legendSeries: ChartSeries[] = [
-    { label: "All lines", color: ACCENT, values: [] },
-  ];
-  const layout = createLayout(width, height, 1);
+/** Pieces of a layer's top edge where the layer is thick enough to see. */
+function visibleRuns(
+  upper: readonly { x: number; y: number }[],
+  lower: readonly { x: number; y: number }[],
+): { x: number; y: number }[][] {
+  const runs: { x: number; y: number }[][] = [];
+  let run: { x: number; y: number }[] = [];
+  for (let index = 0; index < upper.length; index++) {
+    if (lower[index]!.y - upper[index]!.y >= MIN_VISIBLE_PX) {
+      run.push(upper[index]!);
+    } else if (run.length > 0) {
+      if (run.length > 1) runs.push(run);
+      run = [];
+    }
+  }
+  if (run.length > 1) runs.push(run);
+  return runs;
+}
+
+function renderSurvival(chart: Prepared): string {
+  const { layout, theme, curve } = chart;
+  const accent = theme.chart.accent;
   const plotWidth = layout.plotRight - layout.plotLeft;
   const plotHeight = layout.plotBottom - layout.plotTop;
   const maxPoints = clamp(Math.round(plotWidth * 2), 400, 4000);
@@ -220,124 +346,222 @@ function renderSurvival(
     layout.plotLeft + (years / xMax) * plotWidth;
   const yAt = (percent: number): number =>
     layout.plotBottom - (percent / 100) * plotHeight;
-  const ticks = [0, 25, 50, 75, 100];
 
-  const body: string[] = [];
-  body.push(background(width, height));
-  body.push(titleText(title, layout));
-  body.push(yAxisLabels(ticks, yAt, layout, true));
-  body.push(xAxisLabelsSurvival(xMax, xAt, layout));
+  const body: string[] = [
+    background(chart),
+    titleText(chart),
+    yAxis([0, 25, 50, 75, 100], yAt, chart, true),
+    xAxisLabelsSurvival(xMax, xAt, chart),
+  ];
 
   const upper = points.map((point) => ({
     x: xAt(point.years),
     y: yAt(point.percent),
   }));
-  if (upper.length === 1) {
-    const point = upper[0]!;
+  const end = upper[upper.length - 1]!;
+  if (upper.length > 1) {
+    const gradientId = `aegeus-fill-${stableId(`${chart.width}x${chart.height}:${theme.name}:${pathFromPoints(upper)}`)}`;
     body.push(
-      `<circle cx="${round2(point.x)}" cy="${round2(point.y)}" r="3.5" fill="${ACCENT}"/>`,
-    );
-  } else {
-    const lower = [
-      ...upper.map((point) => ({ x: point.x, y: layout.plotBottom })),
-    ].reverse();
-    const path = `${pathFromPoints(upper)} L${round2(lower[0]!.x)} ${round2(lower[0]!.y)} ${pathFromPoints(lower.slice(1)).replace(/^M/, "L")} Z`;
-    body.push(
-      `<path d="${path}" fill="${ACCENT}" fill-opacity="0.12" stroke="none"/>`,
-    );
-    body.push(
-      `<path d="${pathFromPoints(upper)}" fill="none" stroke="${ACCENT}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`,
-    );
-    const start = upper[0]!;
-    const end = upper[upper.length - 1]!;
-    body.push(
-      `<circle cx="${round2(start.x)}" cy="${round2(start.y)}" r="2.6" fill="${ACCENT}"/>`,
-      `<circle cx="${round2(end.x)}" cy="${round2(end.y)}" r="2.6" fill="${ACCENT}"/>`,
+      `<defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${accent}" stop-opacity="0.32"/><stop offset="1" stop-color="${accent}" stop-opacity="0.02"/></linearGradient></defs>`,
+      `<path d="${pathFromPoints(upper)} L${round2(end.x)} ${layout.plotBottom} L${round2(upper[0]!.x)} ${layout.plotBottom} Z" fill="url(#${gradientId})"/>`,
+      `<path d="${pathFromPoints(upper)}" fill="none" stroke="${accent}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`,
     );
   }
-
-  body.push(legend(legendSeries, layout));
-  body.push(axisLine(layout));
+  body.push(
+    `<circle cx="${round2(end.x)}" cy="${round2(end.y)}" r="3.5" fill="${accent}" stroke="${theme.chart.surface}" stroke-width="1.5"/>`,
+    footerText(chart),
+  );
+  const first = curve[0]!;
   return wrapSvg(
-    width,
-    height,
-    title,
-    `${title}. ${formatPercent(curve[0]!.percent)} at ${formatYearTick(curve[0]!.years)} ${curve[0]!.years === 1 ? "year" : "years"}, ${formatPercent(last.percent)} at ${formatYearTick(last.years)} ${last.years === 1 ? "year" : "years"}.`,
+    chart,
+    `${chart.title}. ${formatPercent(first.percent)} at ${formatDuration(first.years)}, ${formatPercent(last.percent)} at ${formatDuration(last.years)}. ${chart.footer?.insight ?? ""}`.trim(),
     body,
   );
+}
+
+function renderEmpty(chart: Prepared): string {
+  const { layout, theme, width, height } = chart;
+  const body = [
+    background(chart),
+    titleText(chart),
+    `<text x="${round2(width / 2)}" y="${round2((layout.plotTop + height) / 2)}" fill="${theme.chart.mutedInk}" font-size="13" text-anchor="middle">No data available</text>`,
+  ];
+  return wrapSvg(chart, `${chart.title}. No data available.`, body);
+}
+
+/**
+ * Densifies sparse histories with monotone cubic interpolation of each layer's
+ * values. Interpolating values, not stacked edges, keeps layers from crossing:
+ * a monotone curve between two non-negative points stays non-negative.
+ */
+function smoothColumns(
+  xs: readonly number[],
+  layers: readonly (readonly number[])[],
+): { xs: number[]; layers: number[][] } {
+  const plain = { xs: [...xs], layers: layers.map((layer) => [...layer]) };
+  if (xs.length < 3) return plain;
+  for (let index = 1; index < xs.length; index++) {
+    if (!(xs[index]! - xs[index - 1]! >= SMOOTH_MIN_SEGMENT_PX)) return plain;
+  }
+  const steps = xs
+    .slice(1)
+    .map((x, index) => Math.ceil((x - xs[index]!) / SMOOTH_STEP_PX));
+  const denseXs: number[] = [];
+  for (let segment = 0; segment < xs.length - 1; segment++) {
+    for (let step = 0; step < steps[segment]!; step++) {
+      denseXs.push(
+        xs[segment]! +
+          ((xs[segment + 1]! - xs[segment]!) * step) / steps[segment]!,
+      );
+    }
+  }
+  denseXs.push(xs[xs.length - 1]!);
+  const denseLayers = layers.map((values) => {
+    const tangents = monotoneTangents(xs, values);
+    const dense: number[] = [];
+    for (let segment = 0; segment < xs.length - 1; segment++) {
+      const span = xs[segment + 1]! - xs[segment]!;
+      for (let step = 0; step < steps[segment]!; step++) {
+        const t = step / steps[segment]!;
+        const t2 = t * t;
+        const t3 = t2 * t;
+        const value =
+          (2 * t3 - 3 * t2 + 1) * values[segment]! +
+          (t3 - 2 * t2 + t) * span * tangents[segment]! +
+          (-2 * t3 + 3 * t2) * values[segment + 1]! +
+          (t3 - t2) * span * tangents[segment + 1]!;
+        dense.push(Math.max(0, value));
+      }
+    }
+    dense.push(values[values.length - 1]!);
+    return dense;
+  });
+  return { xs: denseXs, layers: denseLayers };
+}
+
+/** Fritsch–Carlson tangents: the curve never overshoots its data points. */
+function monotoneTangents(
+  xs: readonly number[],
+  ys: readonly number[],
+): number[] {
+  const count = xs.length;
+  const slopes: number[] = [];
+  for (let index = 0; index < count - 1; index++) {
+    slopes.push((ys[index + 1]! - ys[index]!) / (xs[index + 1]! - xs[index]!));
+  }
+  const tangents = new Array<number>(count);
+  tangents[0] = slopes[0]!;
+  tangents[count - 1] = slopes[count - 2]!;
+  for (let index = 1; index < count - 1; index++) {
+    const before = slopes[index - 1]!;
+    const after = slopes[index]!;
+    tangents[index] = before * after <= 0 ? 0 : (before + after) / 2;
+  }
+  for (let index = 0; index < count - 1; index++) {
+    const slope = slopes[index]!;
+    if (slope === 0) {
+      tangents[index] = 0;
+      tangents[index + 1] = 0;
+      continue;
+    }
+    const a = tangents[index]! / slope;
+    const b = tangents[index + 1]! / slope;
+    const magnitude = a * a + b * b;
+    if (magnitude > 9) {
+      const scale = 3 / Math.sqrt(magnitude);
+      tangents[index] = scale * a * slope;
+      tangents[index + 1] = scale * b * slope;
+    }
+  }
+  return tangents;
 }
 
 function createLayout(
   width: number,
   height: number,
-  seriesCount: number,
+  series: readonly ChartSeries[],
+  hasFooter: boolean,
 ): Layout {
-  const padding = width < 480 ? 14 : 22;
-  const titleSize = width < 480 ? 15 : 17;
+  const compact = width < 480;
+  const padding = compact ? 16 : 24;
+  const titleSize = compact ? 14 : 16;
+  const legendFontSize = compact ? 10.5 : 11.5;
   const inner = width - padding * 2;
-  const minimumColumn = width < 480 ? 130 : 165;
-  const maximumColumns = Math.max(
-    1,
-    Math.min(4, Math.floor(inner / minimumColumn)),
+
+  const legendRows: LegendItem[][] = [];
+  let row: LegendItem[] = [];
+  let rowWidth = 0;
+  for (const entry of series) {
+    const label = truncateLabel(entry.label, inner * 0.6, legendFontSize);
+    const itemWidth = LEGEND_DOT + 6 + measureLabel(label, legendFontSize);
+    if (row.length > 0 && rowWidth + LEGEND_GAP + itemWidth > inner) {
+      legendRows.push(row);
+      row = [];
+      rowWidth = 0;
+    }
+    rowWidth += (row.length > 0 ? LEGEND_GAP : 0) + itemWidth;
+    row.push({
+      label,
+      fullLabel: entry.label,
+      color: entry.color,
+      width: itemWidth,
+    });
+  }
+  if (row.length > 0) legendRows.push(row);
+
+  const footerBaseline = height - padding;
+  const footerSpace = hasFooter ? FOOTER_SIZE + 14 : 0;
+  const legendHeight = legendRows.length * LEGEND_ROW;
+  const legendTop = height - padding - footerSpace - legendHeight;
+  const plotTop = padding + titleSize + 22;
+  const plotBottom = Math.max(
+    plotTop + 60,
+    legendTop - (legendRows.length > 0 ? 34 : 26),
   );
-  const legendColumns =
-    seriesCount === 0
-      ? 1
-      : Math.max(
-          1,
-          Math.min(
-            maximumColumns,
-            seriesCount,
-            Math.ceil(Math.sqrt(seriesCount)),
-          ),
-        );
-  const rows = seriesCount === 0 ? 0 : Math.ceil(seriesCount / legendColumns);
-  const legendHeight = rows === 0 ? 0 : rows * 20 + 6;
-  const legendTop = height - padding - legendHeight;
-  const plotTop = padding + titleSize + 20;
-  const plotBottom = Math.max(plotTop + 60, legendTop - 28);
   return {
     width,
     height,
     padding,
-    plotLeft: width < 480 ? 44 : 56,
+    titleSize,
+    legendFontSize,
+    legendTop,
+    legendRows,
+    footerBaseline,
+    plotLeft: compact ? 42 : 52,
     plotRight: width - padding,
     plotTop,
     plotBottom,
-    titleSize,
-    legendColumns,
-    legendColumnWidth: inner / legendColumns,
-    legendHeight,
   };
 }
 
-function background(width: number, height: number): string {
-  return `<rect width="${width}" height="${height}" fill="#ffffff"/>`;
+function background(chart: Prepared): string {
+  return `<rect width="${chart.width}" height="${chart.height}" fill="${chart.theme.chart.surface}"/>`;
 }
 
-function titleText(title: string, layout: Layout): string {
+function titleText(chart: Prepared): string {
+  const { layout, theme } = chart;
   const text = truncateLabel(
-    title,
+    chart.title,
     layout.width - layout.padding * 2,
     layout.titleSize,
   );
-  return `<text x="${layout.padding}" y="${layout.padding + layout.titleSize}" fill="${INK}" font-size="${layout.titleSize}" font-weight="600">${escapeXml(text)}</text>`;
+  return `<text x="${layout.padding}" y="${layout.padding + layout.titleSize}" fill="${theme.chart.ink}" font-size="${layout.titleSize}" font-weight="600">${escapeXml(text)}</text>`;
 }
 
-function yAxisLabels(
+function yAxis(
   ticks: readonly number[],
   yAt: (value: number) => number,
-  layout: Layout,
+  chart: Prepared,
   percent: boolean,
 ): string {
+  const { layout, theme } = chart;
   const parts: string[] = [];
   for (const tick of ticks) {
-    const y = yAt(tick);
+    const y = round2(yAt(tick));
+    const dash = tick === 0 ? "" : ' stroke-dasharray="3 4"';
     parts.push(
-      `<line x1="${layout.plotLeft}" y1="${round2(y)}" x2="${layout.plotRight}" y2="${round2(y)}" stroke="${tick === 0 ? AXIS : GRID}" stroke-width="1"/>`,
-    );
-    parts.push(
-      `<text x="${layout.plotLeft - 8}" y="${round2(y + 3.5)}" fill="${MUTED_INK}" font-size="11" text-anchor="end">${escapeXml(percent ? formatPercent(tick) : formatValue(tick))}</text>`,
+      `<line x1="${layout.plotLeft}" y1="${y}" x2="${layout.plotRight}" y2="${y}" stroke="${theme.chart.grid}" stroke-width="1"${dash}/>`,
+      `<text x="${layout.plotLeft - 10}" y="${round2(y + 3.5)}" fill="${theme.chart.mutedInk}" font-size="${TICK_SIZE}" text-anchor="end">${escapeXml(percent ? formatPercent(tick) : formatValue(tick))}</text>`,
     );
   }
   return parts.join("\n");
@@ -349,23 +573,24 @@ function xAxisLabels(
   timed: boolean,
   timeMin: number,
   timeMax: number,
-  layout: Layout,
+  chart: Prepared,
 ): string {
-  if (timestamps.length === 0) return "";
+  const { layout } = chart;
   const plotWidth = layout.plotRight - layout.plotLeft;
   if (timestamps.length === 1) {
-    const span = 0;
-    return `<text x="${round2(layout.plotLeft + plotWidth / 2)}" y="${layout.plotBottom + 17}" fill="${MUTED_INK}" font-size="11" text-anchor="middle">${escapeXml(formatDateTick(times[0] ?? Number.NaN, span))}</text>`;
+    return tickLabel(
+      layout.plotLeft + plotWidth / 2,
+      formatDateTick(times[0] ?? Number.NaN, 0),
+      "middle",
+      chart,
+    );
   }
   const count = Math.max(2, Math.min(7, Math.floor(plotWidth / 85)));
-  const indices: number[] = [];
-  for (let tick = 0; tick < count; tick++) {
-    indices.push(Math.round((tick * (timestamps.length - 1)) / (count - 1)));
-  }
   const span = timed ? timeMax - timeMin : 0;
   const parts: string[] = [];
   let previous = "";
-  for (const index of indices) {
+  for (let tick = 0; tick < count; tick++) {
+    const index = Math.round((tick * (timestamps.length - 1)) / (count - 1));
     const label = timed
       ? formatDateTick(times[index] ?? Number.NaN, span)
       : (timestamps[index] ?? "").slice(0, 10);
@@ -375,15 +600,7 @@ function xAxisLabels(
       ? layout.plotLeft +
         ((times[index]! - timeMin) / (timeMax - timeMin)) * plotWidth
       : layout.plotLeft + (index / (timestamps.length - 1)) * plotWidth;
-    const anchor =
-      x < layout.plotLeft + 18
-        ? "start"
-        : x > layout.plotRight - 18
-          ? "end"
-          : "middle";
-    parts.push(
-      `<text x="${round2(x)}" y="${layout.plotBottom + 17}" fill="${MUTED_INK}" font-size="11" text-anchor="${anchor}">${escapeXml(label)}</text>`,
-    );
+    parts.push(tickLabel(x, label, edgeAnchor(x, layout), chart));
   }
   return parts.join("\n");
 }
@@ -391,62 +608,138 @@ function xAxisLabels(
 function xAxisLabelsSurvival(
   xMax: number,
   xAt: (years: number) => number,
-  layout: Layout,
+  chart: Prepared,
 ): string {
   const parts: string[] = [];
-  const step = xMax <= 5 ? 1 : Math.ceil(xMax / 5);
+  const step = xMax <= 6 ? 1 : Math.ceil(xMax / 6);
   for (let value = 0; value <= xMax + 1e-9; value += step) {
     const x = xAt(value);
-    const anchor =
-      value === 0 ? "start" : value >= xMax - 1e-9 ? "end" : "middle";
-    parts.push(
-      `<text x="${round2(x)}" y="${layout.plotBottom + 17}" fill="${MUTED_INK}" font-size="11" text-anchor="${anchor}">${escapeXml(formatYearTick(value))}</text>`,
-    );
+    parts.push(tickLabel(x, `${value}y`, edgeAnchor(x, chart.layout), chart));
   }
   return parts.join("\n");
 }
 
-function legend(series: readonly ChartSeries[], layout: Layout): string {
-  if (series.length === 0) return "";
-  const fontSize = layout.width < 480 ? 10.5 : 11.5;
+function tickLabel(
+  x: number,
+  label: string,
+  anchor: string,
+  chart: Prepared,
+): string {
+  return `<text x="${round2(x)}" y="${chart.layout.plotBottom + 20}" fill="${chart.theme.chart.mutedInk}" font-size="${TICK_SIZE}" text-anchor="${anchor}">${escapeXml(label)}</text>`;
+}
+
+function edgeAnchor(x: number, layout: Layout): string {
+  if (x < layout.plotLeft + 18) return "start";
+  if (x > layout.plotRight - 18) return "end";
+  return "middle";
+}
+
+function legend(chart: Prepared): string {
+  const { layout, theme } = chart;
   const parts: string[] = [];
-  const top = layout.height - layout.padding - layout.legendHeight + 6;
-  for (let index = 0; index < series.length; index++) {
-    const column = index % layout.legendColumns;
-    const row = Math.floor(index / layout.legendColumns);
-    const x = layout.padding + column * layout.legendColumnWidth;
-    const y = top + row * 20;
-    const entry = series[index]!;
-    const label = truncateLabel(
-      entry.label,
-      layout.legendColumnWidth - 20,
-      fontSize,
-    );
-    parts.push(
-      `<g><title>${escapeXml(entry.label)}</title><rect x="${round2(x)}" y="${round2(y)}" width="10" height="10" rx="2" fill="${entry.color}"/><text x="${round2(x + 15)}" y="${round2(y + 9)}" fill="${BODY_INK}" font-size="${fontSize}">${escapeXml(label)}</text></g>`,
-    );
-  }
+  layout.legendRows.forEach((row, rowIndex) => {
+    const rowWidth =
+      row.reduce((sum, item) => sum + item.width, 0) +
+      LEGEND_GAP * (row.length - 1);
+    let x = (layout.width - rowWidth) / 2;
+    const y = layout.legendTop + rowIndex * LEGEND_ROW + LEGEND_ROW / 2;
+    for (const item of row) {
+      parts.push(
+        `<g><title>${escapeXml(item.fullLabel)}</title><circle cx="${round2(x + LEGEND_DOT / 2)}" cy="${round2(y)}" r="${LEGEND_DOT / 2}" fill="${item.color}"/><text x="${round2(x + LEGEND_DOT + 6)}" y="${round2(y + layout.legendFontSize * 0.36)}" fill="${theme.chart.bodyInk}" font-size="${layout.legendFontSize}">${escapeXml(item.label)}</text></g>`,
+      );
+      x += item.width + LEGEND_GAP;
+    }
+  });
   return parts.join("\n");
 }
 
-function axisLine(layout: Layout): string {
-  return `<line x1="${layout.plotLeft}" y1="${layout.plotBottom}" x2="${layout.plotRight}" y2="${layout.plotBottom}" stroke="${AXIS}" stroke-width="1"/>`;
+function footerText(chart: Prepared): string {
+  const { layout, theme, footer } = chart;
+  if (footer === null) return "";
+  const available = layout.width - layout.padding * 2;
+  const range = footer.range === "" ? "" : `  ·  ${footer.range}`;
+  const insight = truncateLabel(
+    footer.insight,
+    available - measureLabel(range, FOOTER_SIZE),
+    FOOTER_SIZE,
+  );
+  const rangeSpan =
+    range === ""
+      ? ""
+      : `<tspan fill="${theme.chart.mutedInk}" font-weight="400">${escapeXml(range)}</tspan>`;
+  return `<text x="${layout.padding}" y="${layout.footerBaseline}" fill="${theme.chart.bodyInk}" font-size="${FOOTER_SIZE}" font-weight="500" xml:space="preserve">${escapeXml(insight)}${rangeSpan}</text>`;
 }
 
-function renderEmpty(width: number, height: number, title: string): string {
-  const layout = createLayout(width, height, 0);
-  const body = [
-    background(width, height),
-    titleText(title, layout),
-    `<text x="${round2(width / 2)}" y="${round2((layout.plotTop + height) / 2)}" fill="${MUTED_INK}" font-size="13" text-anchor="middle">No data available</text>`,
-  ];
-  return wrapSvg(width, height, title, `${title}. No data available.`, body);
+const STACKED_INSIGHTS: Record<
+  Exclude<keyof Datasets, "survival">,
+  (label: string, share: string, scope: string) => string
+> = {
+  authors: (label, share, scope) => `${label} wrote ${share} of ${scope}.`,
+  cohorts: (label, share, scope) => `${label} is ${share} of ${scope}.`,
+  domains: (label, share, scope) => `${share} of ${scope} come from ${label}.`,
+  dirs: (label, share, scope) => `${label} holds ${share} of ${scope}.`,
+  exts: (label, share, scope) => `${label} files are ${share} of ${scope}.`,
+};
+
+/** One sentence about the latest snapshot: the newest cohort, or the largest series otherwise. */
+function stackedFooter(
+  key: keyof Datasets,
+  source: Series,
+  series: readonly ChartSeries[],
+  anyHidden: boolean,
+): Footer | null {
+  const last = source.ts.length - 1;
+  if (last < 0 || key === "survival") return null;
+  const values = series.map((entry) => entry.values[last] ?? 0);
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (!(total > 0)) return null;
+  let pick = 0;
+  if (key === "cohorts") {
+    pick = series.length - 1;
+    while (pick > 0 && series[pick]!.label === "Other") pick--;
+  } else {
+    for (let index = 1; index < values.length; index++) {
+      if (values[index]! > values[pick]!) pick = index;
+    }
+  }
+  const share = `${Math.round((values[pick]! / total) * 100)}%`;
+  const scope = anyHidden ? "the lines shown" : "current lines";
+  const first = parseTimestamp(source.ts[0] ?? "");
+  const end = parseTimestamp(source.ts[last] ?? "");
+  const range =
+    Number.isFinite(first) && Number.isFinite(end)
+      ? formatMonthYear(first) === formatMonthYear(end)
+        ? formatMonthYear(end)
+        : `${formatMonthYear(first)} – ${formatMonthYear(end)}`
+      : "";
+  return {
+    insight: STACKED_INSIGHTS[key](series[pick]!.label, share, scope),
+    range,
+  };
+}
+
+function survivalInsight(curve: readonly SurvivalPoint[]): string {
+  const half = curve.find((point) => point.percent <= 50);
+  if (half !== undefined) {
+    return `Half of new lines are gone within ${formatDuration(half.years)}.`;
+  }
+  const last = curve[curve.length - 1]!;
+  return `${Math.round(last.percent)}% of lines are still present after ${formatDuration(last.years)}.`;
+}
+
+function formatDuration(years: number): string {
+  if (years <= 0) return "0 months";
+  if (years < 1) {
+    const months = Math.max(1, Math.round(years * 12));
+    return `${months} ${months === 1 ? "month" : "months"}`;
+  }
+  const rounded = Math.round(years * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ${rounded === 1 ? "year" : "years"}`;
 }
 
 function summaryForStacked(
-  title: string,
+  chart: Prepared,
   timestamps: readonly string[],
-  series: readonly ChartSeries[],
 ): string {
   const start = timestamps[0] ?? "";
   const end = timestamps[timestamps.length - 1] ?? "";
@@ -454,23 +747,23 @@ function summaryForStacked(
     start === end
       ? start.slice(0, 10)
       : `${start.slice(0, 10)} to ${end.slice(0, 10)}`;
-  const labels = series.map((entry) => entry.label).join(", ");
-  return `${title}. ${range}. Visible series: ${labels}.`;
+  const labels = chart.series.map((entry) => entry.label).join(", ");
+  const insight = chart.footer === null ? "" : ` ${chart.footer.insight}`;
+  return `${chart.title}. ${range}. Visible series: ${labels}.${insight}`;
 }
 
 function wrapSvg(
-  width: number,
-  height: number,
-  title: string,
+  chart: Prepared,
   description: string,
   body: readonly string[],
 ): string {
+  const { width, height, title } = chart;
   const id = `aegeus-chart-${stableId(`${width}x${height}:${title}:${description}:${body.join("\n")}`)}`;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${id}-title ${id}-desc" font-family="${FONT_FAMILY}">`,
     `<title id="${id}-title">${escapeXml(title)}</title>`,
     `<desc id="${id}-desc">${escapeXml(description)}</desc>`,
-    ...body,
+    ...body.filter((part) => part !== ""),
     "</svg>",
   ].join("\n");
 }

@@ -385,50 +385,6 @@ export function nearestTimelineIndex(
     : upper;
 }
 
-export interface ChartGeometry {
-  plotLeft: number;
-  plotRight: number;
-  plotTop: number;
-  plotBottom: number;
-}
-
-export function chartGeometry(
-  width: number,
-  height: number,
-  seriesCount: number,
-): ChartGeometry {
-  const padding = width < 480 ? 14 : 22;
-  const titleSize = width < 480 ? 15 : 17;
-  const inner = width - padding * 2;
-  const minimumColumn = width < 480 ? 130 : 165;
-  const maximumColumns = Math.max(
-    1,
-    Math.min(4, Math.floor(inner / minimumColumn)),
-  );
-  const legendColumns =
-    seriesCount === 0
-      ? 1
-      : Math.max(
-          1,
-          Math.min(
-            maximumColumns,
-            seriesCount,
-            Math.ceil(Math.sqrt(seriesCount)),
-          ),
-        );
-  const rows = seriesCount === 0 ? 0 : Math.ceil(seriesCount / legendColumns);
-  const legendHeight = rows === 0 ? 0 : rows * 20 + 6;
-  const legendTop = height - padding - legendHeight;
-  const plotTop = padding + titleSize + 20;
-  const plotBottom = Math.max(plotTop + 60, legendTop - 28);
-  return {
-    plotLeft: width < 480 ? 44 : 56,
-    plotRight: width - padding,
-    plotTop,
-    plotBottom,
-  };
-}
-
 export function nearestCurveIndex(
   points: readonly SurvivalPoint[],
   years: number,
