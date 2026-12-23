@@ -27,6 +27,12 @@ export function QuickStart() {
 
   return (
     <div class="quick-start" role="group" aria-label="Run Aegeus">
+      <div class="agent-action">
+        <button type="button" onClick={() => copy("prompt")}>
+          {copied() === "prompt" ? "Prompt copied" : "Copy agent prompt"}
+        </button>
+        <a href="/SKILL.md">View skill</a>
+      </div>
       <button
         class="command"
         type="button"
@@ -45,12 +51,6 @@ export function QuickStart() {
           />
         </svg>
       </button>
-      <div class="agent-action">
-        <button type="button" onClick={() => copy("prompt")}>
-          {copied() === "prompt" ? "Prompt copied" : "Copy agent prompt"}
-        </button>
-        <a href="/SKILL.md">View skill</a>
-      </div>
       <span role="status">
         {copied() === "command"
           ? "Command copied"
