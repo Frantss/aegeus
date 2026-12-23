@@ -1,6 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
+import type { ThemeName } from "../charts";
 import { ChartExplorer } from "./ChartExplorer";
 import {
   buildStats,
@@ -235,6 +236,7 @@ function LiveApp(props: { initial: BootPayload }) {
             data={datasets()}
             repository={props.initial.repository}
             revision={props.initial.ref}
+            theme={props.initial.theme}
             alert={failure() ?? notice()}
           />
         )}
@@ -314,6 +316,7 @@ interface DashboardProps {
   data: Datasets;
   repository: string;
   revision: string;
+  theme: ThemeName;
   alert: string | null;
 }
 
@@ -369,7 +372,7 @@ function Dashboard(props: DashboardProps) {
             )}
           </For>
         </dl>
-        <ChartExplorer data={props.data} />
+        <ChartExplorer data={props.data} theme={props.theme} />
         <footer class="report-footer">
           <p>
             Line counts are attributed with git blame at each analyzed snapshot.

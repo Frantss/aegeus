@@ -1,5 +1,11 @@
 import type { Datasets, Series } from "../analysis/datasets";
-import { chartSeries, survivalCurve } from "../charts";
+import {
+  chartSeries,
+  DEFAULT_THEME,
+  isThemeName,
+  survivalCurve,
+  type ThemeName,
+} from "../charts";
 
 export type ChartKey = keyof Datasets;
 type SeriesChartKey = Exclude<ChartKey, "survival">;
@@ -70,6 +76,7 @@ export interface BootPayload {
   data: Datasets | null;
   repository: string;
   ref: string;
+  theme: ThemeName;
 }
 
 type BootResult =
@@ -106,12 +113,14 @@ export function parseBootPayload(raw: string | null): BootResult {
   }
   const repository = parsed["repository"];
   const ref = parsed["ref"];
+  const theme = parsed["theme"];
   return {
     ok: true,
     payload: {
       data: data as Datasets | null,
       repository: typeof repository === "string" ? repository : "",
       ref: typeof ref === "string" ? ref : "",
+      theme: isThemeName(theme) ? theme : DEFAULT_THEME,
     },
   };
 }

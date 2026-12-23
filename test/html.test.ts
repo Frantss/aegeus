@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Datasets } from "../src/analysis/datasets";
+import { getTheme } from "../src/charts";
 import { renderHtml } from "../src/report/html";
+import { parseBootPayload } from "../src/web/data";
 
 const fixture: Datasets = await Bun.file(
   join(import.meta.dir, "fixtures", "theseus", "expected.json"),
@@ -32,8 +34,14 @@ test("embeds datasets, repository and ref for a static offline report", () => {
     data: fixture,
     repository: "example/repo",
     ref: "main",
+    theme: "paper",
   });
-  expect(Object.keys(payload as object)).toEqual(["data", "repository", "ref"]);
+  expect(Object.keys(payload as object)).toEqual([
+    "data",
+    "repository",
+    "ref",
+    "theme",
+  ]);
 });
 
 test("embeds null data for live mode", () => {
@@ -45,6 +53,7 @@ test("embeds null data for live mode", () => {
     data: null,
     repository: "example/repo",
     ref: "HEAD",
+    theme: "paper",
   });
 });
 
@@ -66,7 +75,7 @@ test("escapes script-breaking characters in payloads and title", () => {
   expect(raw).toContain("\\u0026");
   expect(raw).toContain("\\u2028");
   expect(raw).toContain("\\u2029");
-  expect(JSON.parse(raw)).toEqual({ data, repository, ref });
+  expect(JSON.parse(raw)).toEqual({ data, repository, ref, theme: "paper" });
 
   expect(html.match(/<\/script/gi)).toHaveLength(2);
   expect(html).not.toContain("<script>alert(1)</script>");
@@ -117,4 +126,23 @@ test("keeps the report self-contained and offline", () => {
   expect(html).not.toMatch(
     /fonts\.googleapis|fonts\.gstatic|unpkg\.com|jsdelivr|esm\.sh|cdn\./i,
   );
+});
+
+test("injects the selected theme's colors and records its name", () => {
+  const html = renderHtml(null, "example/repo", "HEAD", "dark");
+  const style = capture(STYLE, html, "inline style");
+  expect(style).toContain("color-scheme: dark;");
+  expect(style).toContain(`--paper: ${getTheme("dark").page.paper};`);
+  expect(style).toContain(`--on-accent: ${getTheme("dark").page.onAccent};`);
+  const boot = parseBootPayload(capture(DATA_SCRIPT, html, "data script"));
+  expect(boot.ok && boot.payload.theme).toBe("dark");
+});
+
+test("falls back to the default theme for unknown or missing names", () => {
+  for (const theme of ["neon", undefined]) {
+    const boot = parseBootPayload(
+      JSON.stringify({ data: null, repository: "r", ref: "HEAD", theme }),
+    );
+    expect(boot.ok && boot.payload.theme).toBe("paper");
+  }
 });

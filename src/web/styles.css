@@ -1,19 +1,5 @@
+/* Colors come from the selected theme (src/charts/themes.ts), injected before this sheet. */
 :root {
-  color-scheme: light;
-  --paper: #f7f2e8;
-  --paper-raised: #fdfaf3;
-  --ink: #17211f;
-  --ink-soft: #3f4d49;
-  --muted: #5c6864;
-  --rule: #d9d1c1;
-  --rule-strong: #c2b8a5;
-  --control: #7a8580;
-  --accent: #087f73;
-  --accent-ink: #06685f;
-  --accent-wash: #e6efec;
-  --danger: #9b3326;
-  --danger-wash: #f6e7e2;
-  --warning: #8a5a00;
   --radius: 3px;
   --gutter: clamp(1rem, 4vw, 2.5rem);
   --font-sans:
@@ -201,7 +187,7 @@ main:focus {
 .button-primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .button-primary:hover {
@@ -525,7 +511,7 @@ main:focus {
   content: "";
   width: 0.32rem;
   height: 0.58rem;
-  border: solid #ffffff;
+  border: solid var(--on-accent);
   border-width: 0 2px 2px 0;
   transform: translateY(-1px) rotate(45deg);
 }
@@ -646,8 +632,8 @@ main:focus {
 .chart-host {
   overflow: hidden;
   border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: #ffffff;
+  border-radius: 10px;
+  background: var(--surface);
 }
 
 .chart-host-interactive {
@@ -671,8 +657,8 @@ main:focus {
   position: absolute;
   width: 3px;
   margin-left: -1px;
-  background: rgba(253, 250, 243, 0.92);
-  box-shadow: 0 0 0 1px rgba(23, 33, 31, 0.72);
+  background: var(--marker-fill);
+  box-shadow: 0 0 0 1px var(--marker-edge);
   pointer-events: none;
 }
 

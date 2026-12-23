@@ -4,8 +4,10 @@ import type { Datasets } from "../analysis/datasets";
 import {
   chartPlotArea,
   chartSeries,
+  getTheme,
   renderChart,
   type ChartOptions,
+  type ThemeName,
 } from "../charts";
 import { DataTable } from "./DataTable";
 import {
@@ -35,6 +37,7 @@ import { exportChartPng } from "./exportPng";
 
 interface ChartExplorerProps {
   data: Datasets;
+  theme: ThemeName;
 }
 
 export function ChartExplorer(props: ChartExplorerProps) {
@@ -55,7 +58,9 @@ export function ChartExplorer(props: ChartExplorerProps) {
   );
   const curve = createMemo(() => sortedSurvivalCurve(props.data));
   const hasData = createMemo(() => chartHasData(props.data, activeKey()));
-  const seriesRows = createMemo(() => chartSeries(props.data, activeKey()));
+  const seriesRows = createMemo(() =>
+    chartSeries(props.data, activeKey(), getTheme(props.theme)),
+  );
   const hiddenActive = createMemo(() => {
     const labels = new Set(seriesRows().map((row) => row.label));
     return hidden().filter((label) => labels.has(label));
@@ -152,6 +157,7 @@ export function ChartExplorer(props: ChartExplorerProps) {
     height: chartHeight(),
     normalized: !isSurvival() && normalized(),
     hidden: isSurvival() ? [] : hiddenActive(),
+    theme: props.theme,
   }));
 
   const marker = createMemo(() => {
@@ -463,6 +469,7 @@ export function ChartExplorer(props: ChartExplorerProps) {
         key,
         normalized: normalizedNow,
         hidden: hiddenNow,
+        theme: props.theme,
       });
       setExportStatus(`Saved ${filename}`);
     } catch (error) {
@@ -784,8 +791,11 @@ export function ChartExplorer(props: ChartExplorerProps) {
                                     class="swatch"
                                     style={{
                                       "background-color":
-                                        item.color ?? "#64748b",
-                                      "border-color": item.color ?? "#64748b",
+                                        item.color ??
+                                        getTheme(props.theme).chart.other,
+                                      "border-color":
+                                        item.color ??
+                                        getTheme(props.theme).chart.other,
                                     }}
                                     aria-hidden="true"
                                   />
@@ -873,6 +883,7 @@ export function ChartExplorer(props: ChartExplorerProps) {
           <DataTable
             data={entry[0]}
             chartKey={entry[1]}
+            theme={props.theme}
             commitIndex={selectedCommitIndex()}
             survivalIndex={selectedSurvivalIndex()}
             onSelectSurvival={selectSurvivalIndex}

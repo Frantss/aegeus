@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
-import { chartSeries } from "../charts";
+import { chartSeries, getTheme, type ThemeName } from "../charts";
 import {
   buildSeriesTable,
   formatCount,
@@ -18,6 +18,7 @@ import {
 export interface DataTableProps {
   data: Datasets;
   chartKey: ChartKey;
+  theme: ThemeName;
   commitIndex: number;
   survivalIndex: number;
   onSelectSurvival: (index: number) => void;
@@ -39,7 +40,7 @@ export function DataTable(props: DataTableProps) {
     isSurvival()
       ? null
       : buildSeriesTable(
-          chartSeries(props.data, props.chartKey),
+          chartSeries(props.data, props.chartKey, getTheme(props.theme)),
           props.commitIndex,
         ),
   );

@@ -1,16 +1,16 @@
 import type { Datasets } from "../analysis/datasets";
-import { renderChart } from "../charts";
+import { getTheme, renderChart, type ThemeName } from "../charts";
 import type { ChartKey } from "./data";
 
 const EXPORT_WIDTH = 1280;
 const EXPORT_HEIGHT = 760;
-const EXPORT_BACKGROUND = "#fdfaf3";
 
 export interface ExportChartOptions {
   data: Datasets;
   key: ChartKey;
   normalized: boolean;
   hidden: string[];
+  theme: ThemeName;
 }
 
 export async function exportChartPng(
@@ -23,6 +23,7 @@ export async function exportChartPng(
       height: EXPORT_HEIGHT,
       normalized: key !== "survival" && options.normalized,
       hidden: key === "survival" ? [] : options.hidden,
+      theme: options.theme,
     }),
   );
   const svgUrl = URL.createObjectURL(
@@ -37,7 +38,7 @@ export async function exportChartPng(
     if (context === null) {
       throw new Error("Canvas 2D is not available in this browser.");
     }
-    context.fillStyle = EXPORT_BACKGROUND;
+    context.fillStyle = getTheme(options.theme).chart.surface;
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     const blob = await canvasToBlob(canvas);

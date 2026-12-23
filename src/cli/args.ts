@@ -1,5 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import * as v from "valibot";
+import { DEFAULT_THEME, THEME_NAMES } from "../charts/themes";
 
 const DEFAULT_PATH = ".";
 const DEFAULT_REF = "HEAD";
@@ -56,11 +57,13 @@ Report options:
   -o, --output <path>    Output file or directory (default: ${DEFAULT_HTML_OUTPUT})
   --format <format>      Output format: html or png
   --chart <name>         PNG chart: authors, cohorts, domains, dirs, exts, survival
+  --theme <name>         Color theme: ${THEME_NAMES.join(", ")} (default: ${DEFAULT_THEME})
 
 Serve options:
   --port <port>          Port to listen on, ${MIN_PORT}-${MAX_PORT} (default: ${DEFAULT_PORT})
   --open, --no-open      Open the dashboard in a browser (default: open)
   --watch, --no-watch    Re-analyze when the repository changes (default: watch)
+  --theme <name>         Color theme: ${THEME_NAMES.join(", ")} (default: ${DEFAULT_THEME})
 
 Inspect options:
   --limit <count>        Maximum number of results
@@ -98,6 +101,10 @@ const cacheEntries = {
   noCache: v.boolean(),
 };
 
+function themeMessage(): string {
+  return `must be one of ${THEME_NAMES.join(", ")}`;
+}
+
 const AnalyzeCommandSchema = v.object({
   command: v.literal("analyze"),
   path: v.string(),
@@ -119,6 +126,7 @@ const ServeCommandSchema = v.object({
   ),
   open: v.boolean(),
   watch: v.boolean(),
+  theme: v.picklist(THEME_NAMES, themeMessage()),
 });
 
 const ReportCommandSchema = v.object({
@@ -129,6 +137,7 @@ const ReportCommandSchema = v.object({
   output: v.string(),
   format: v.picklist(["html", "png"]),
   chart: v.optional(v.picklist(DATASET_KEYS)),
+  theme: v.picklist(THEME_NAMES, themeMessage()),
 });
 
 const InspectCommandSchema = v.object({
@@ -210,6 +219,7 @@ const OPTIONS: readonly OptionSpec[] = [
   { key: "watch", names: ["--no-watch"], kind: "negated" },
   { key: "format", names: ["--format"], kind: "value" },
   { key: "chart", names: ["--chart"], kind: "value" },
+  { key: "theme", names: ["--theme"], kind: "value" },
   { key: "database", names: ["--database"], kind: "value" },
   { key: "noCache", names: ["--no-cache"], kind: "boolean" },
   { key: "limit", names: ["--limit"], kind: "integer" },
@@ -246,13 +256,21 @@ const CACHE_KEYS = ["database", "noCache"] as const;
 
 const COMMAND_OPTIONS: Record<CommandName, ReadonlySet<string>> = {
   analyze: new Set([...HISTORY_KEYS, ...CACHE_KEYS, "output"]),
-  serve: new Set([...HISTORY_KEYS, ...CACHE_KEYS, "port", "open", "watch"]),
+  serve: new Set([
+    ...HISTORY_KEYS,
+    ...CACHE_KEYS,
+    "port",
+    "open",
+    "watch",
+    "theme",
+  ]),
   report: new Set([
     ...HISTORY_KEYS,
     ...CACHE_KEYS,
     "output",
     "format",
     "chart",
+    "theme",
   ]),
   inspect: new Set(["ref", ...CACHE_KEYS, "limit", "json", "quiet"]),
 };
@@ -558,6 +576,7 @@ export async function parseCommand(argv: string[]): Promise<Command> {
       port: values["port"] ?? DEFAULT_PORT,
       open: values["open"] ?? true,
       watch: values["watch"] ?? true,
+      theme: values["theme"] ?? DEFAULT_THEME,
     });
   }
   if (name === "report") {
@@ -567,6 +586,7 @@ export async function parseCommand(argv: string[]): Promise<Command> {
       ...historyValues(values),
       ...cacheValues(values),
       ...resolveReportOptions(values),
+      theme: values["theme"] ?? DEFAULT_THEME,
     });
   }
   return validate(AnalyzeCommandSchema, {
