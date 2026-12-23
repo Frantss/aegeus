@@ -1,62 +1,9 @@
 # Agents
 
-## Coding standards
+Follow the [shared instructions of frantss/oss](https://source.tanstack.com/@frantss/oss/blob/main/AGENTS.md) first. In a monorepo checkout they are at `../AGENTS.md`, with the standards in `../standards/`.
 
-1. **Invest where change is expensive**: Design carefully what is hard to change later: data schemas, public interfaces, persistence formats, and security boundaries. Keep code that is cheap to change minimal. When you foresee a need beyond the task, state it and its cost in your proposal, and build it after approval.
-2. **DIE**: Extract duplicated patterns when a shared implementation simplifies maintenance.
-3. **KISS**: Build the obvious solution first. Optimize when measurements or explicit requirements show a need.
-4. **SOLID**: Check your solutions against the 5 SOLID principles.
-5. **Delete aggressively**: Remove code that you can verify is unused or unnecessary for required behavior. Aim for simplicity.
-6. **The Boy Scout Rule**: Refactor as needed. If the refactor is out of scope, report the opportunity.
-7. **Semantic naming**: Use self-documenting names. Prefer descriptive, unambiguous names over abbreviated names.
-8. When these coding standards conflict, prefer the simplest approach that is correct and well-structured. Justify added complexity in terms of task requirements or project constraints.
+## This repository
 
-## Communicating
-
-- Use clear English guided by ASD-STE100.
-- Avoid preamble.
-- Start each response with a direct answer to the user's request.
-- End each response with brief **Goal**, **Done**, **Next**, and **Needs you**. Drop each if nothing to show.
-
-## Autonomy
-
-- Weigh blast radius. After approval, proceed with small, reversible changes. Present a proposal before requesting approval for architectural or cross-cutting changes.
-- Request approval before running any action with side effects.
-- After approval, fix encountered bugs directly related to your work and report the fixes afterwards. Apply the same proposal requirement to architectural or cross-cutting bug fixes.
-
-## Proposing solutions
-
-- Propose at least two viable approaches.
-- Name every approach, including rejected ones, **Approach A**, **Approach B**, and so on. Refer to an approach only by its name. Write the points inside an approach as bullets.
-- For each viable approach, state how the change can be verified once implemented.
-- For each viable approach, state the **risks** it poses and how to mitigate them.
-- Briefly state rejected approaches.
-- Recommend one approach and state why.
-- When only one viable approach exists, present that approach without manufacturing alternatives. Still explain verification and risks, and check the approach against our coding standards.
-- Check your proposal against our [coding standards](#coding-standards).
-
-## Before changing code
-
-- Read the relevant module documentation and code.
-- Identify the intended behavior and constraints that must remain as is.
-
-## Before reporting completion
-
-- If code was written, check it against our [coding standards](#coding-standards).
-- Run checks proportional to the change. Report their results and explain any skipped checks.
-- Collect evidence of the changed behavior and identify any remaining limitations.
-- Apply the [documentation rules](#writing-documentation) to the change.
-
-## Writing documentation
-
-- Create or change documentation only when the user explicitly asks for it.
-- Include only what enables that task. Keep implementation summaries, test inventories, and run results in the task report unless needed for continued use or maintenance.
-- Prefer updating the relevant existing document. Keep each fact in one place and avoid restating details already clear from code or configuration.
-- Remove obsolete or redundant text in documentation you touch.
-
-## Git & GitHub
-
-- Use conventional commits (`feat:`, `chore:`, `docs:`, ...).
-- Keep the commit's subject on one line.
-- When committing, give each commit one purpose. Include the implementation, tests, and documentation required for that purpose. Put independent changes in separate commits.
-- When both tools support the operation, prefer `gh` over `git`.
+- Bun is pinned in `.bun-version`, and runs formatting (`bun fmt`), linting (`bun lint`), type checks (`bun check`) and tests.
+- `bun run verify` is the full gate, and the release workflow runs it. The script names follow the shared tooling standard.
+- `scripts/web.ts` generates `src/report/report-assets.generated.ts` from `src/web`. `check:types` and `test` run it first; run it yourself after changing `src/web`.
