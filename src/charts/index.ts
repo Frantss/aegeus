@@ -20,11 +20,13 @@ import {
   round2,
   truncateLabel,
 } from "./svg";
+import { formatDuration, seriesInsight, survivalInsight } from "./insights";
 import { getTheme, type Theme, type ThemeName } from "./themes";
 
 export { chartSeries, survivalCurve };
 export type { ChartSeries, SurvivalPoint } from "./series";
 export * from "./themes";
+export * from "./insights";
 
 export interface ChartOptions {
   width?: number;
@@ -32,6 +34,8 @@ export interface ChartOptions {
   normalized?: boolean;
   hidden?: string[];
   theme?: ThemeName;
+  /** Only the plot and its axes, for a host that shows its own title, legend and summary. */
+  plotOnly?: boolean;
 }
 
 /** Where the plot sits inside a chart, so an overlay can line up with it. */
@@ -87,6 +91,7 @@ interface Prepared {
   height: number;
   title: string;
   normalized: boolean;
+  plotOnly: boolean;
   anyHidden: boolean;
   source?: Series;
   series: ChartSeries[];
@@ -142,11 +147,12 @@ function prepare(
   const title = TITLES[key] ?? "Chart";
   const hidden = new Set(options.hidden ?? []);
   const normalized = options.normalized === true && key !== "survival";
+  const plotOnly = options.plotOnly === true;
 
   if (key === "survival") {
     const curve = survivalCurve(data.survival);
     const footer =
-      curve.length === 0
+      curve.length === 0 || plotOnly
         ? null
         : { insight: survivalInsight(curve), range: "" };
     return {
@@ -156,11 +162,12 @@ function prepare(
       height,
       title,
       normalized,
+      plotOnly,
       anyHidden: false,
       series: [],
       curve,
       footer,
-      layout: createLayout(width, height, [], footer !== null),
+      layout: createLayout(width, height, [], footer !== null, plotOnly),
     };
   }
 
@@ -170,7 +177,7 @@ function prepare(
   );
   const anyHidden = series.length < chartSeries(data, key, theme).length;
   const footer =
-    source === undefined || series.length === 0
+    source === undefined || series.length === 0 || plotOnly
       ? null
       : stackedFooter(key, source, series, anyHidden);
   return {
@@ -180,12 +187,19 @@ function prepare(
     height,
     title,
     normalized,
+    plotOnly,
     anyHidden,
     source,
     series,
     curve: [],
     footer,
-    layout: createLayout(width, height, series, footer !== null),
+    layout: createLayout(
+      width,
+      height,
+      plotOnly ? [] : series,
+      footer !== null,
+      plotOnly,
+    ),
   };
 }
 
@@ -341,7 +355,7 @@ function renderSurvival(chart: Prepared): string {
   const maxPoints = clamp(Math.round(plotWidth * 2), 400, 4000);
   const points = downsampleCurve(curve, maxPoints);
   const last = curve[curve.length - 1]!;
-  const xMax = Math.max(1, Math.ceil(last.years));
+  const xMax = survivalYearsAxis(curve);
   const xAt = (years: number): number =>
     layout.plotLeft + (years / xMax) * plotWidth;
   const yAt = (percent: number): number =>
@@ -481,6 +495,7 @@ function createLayout(
   height: number,
   series: readonly ChartSeries[],
   hasFooter: boolean,
+  plotOnly: boolean,
 ): Layout {
   const compact = width < 480;
   const padding = compact ? 16 : 24;
@@ -513,11 +528,10 @@ function createLayout(
   const footerSpace = hasFooter ? FOOTER_SIZE + 14 : 0;
   const legendHeight = legendRows.length * LEGEND_ROW;
   const legendTop = height - padding - footerSpace - legendHeight;
-  const plotTop = padding + titleSize + 22;
-  const plotBottom = Math.max(
-    plotTop + 60,
-    legendTop - (legendRows.length > 0 ? 34 : 26),
-  );
+  const plotTop = plotOnly ? 10 : padding + titleSize + 22;
+  const plotBottom = plotOnly
+    ? Math.max(plotTop + 60, height - 26)
+    : Math.max(plotTop + 60, legendTop - (legendRows.length > 0 ? 34 : 26));
   return {
     width,
     height,
@@ -539,6 +553,7 @@ function background(chart: Prepared): string {
 }
 
 function titleText(chart: Prepared): string {
+  if (chart.plotOnly) return "";
   const { layout, theme } = chart;
   const text = truncateLabel(
     chart.title,
@@ -670,17 +685,6 @@ function footerText(chart: Prepared): string {
   return `<text x="${layout.padding}" y="${layout.footerBaseline}" fill="${theme.chart.bodyInk}" font-size="${FOOTER_SIZE}" font-weight="500" xml:space="preserve">${escapeXml(insight)}${rangeSpan}</text>`;
 }
 
-const STACKED_INSIGHTS: Record<
-  Exclude<keyof Datasets, "survival">,
-  (label: string, share: string, scope: string) => string
-> = {
-  authors: (label, share, scope) => `${label} wrote ${share} of ${scope}.`,
-  cohorts: (label, share, scope) => `${label} is ${share} of ${scope}.`,
-  domains: (label, share, scope) => `${share} of ${scope} come from ${label}.`,
-  dirs: (label, share, scope) => `${label} holds ${share} of ${scope}.`,
-  exts: (label, share, scope) => `${label} files are ${share} of ${scope}.`,
-};
-
 /** One sentence about the latest snapshot: the newest cohort, or the largest series otherwise. */
 function stackedFooter(
   key: keyof Datasets,
@@ -690,20 +694,13 @@ function stackedFooter(
 ): Footer | null {
   const last = source.ts.length - 1;
   if (last < 0 || key === "survival") return null;
-  const values = series.map((entry) => entry.values[last] ?? 0);
-  const total = values.reduce((sum, value) => sum + value, 0);
-  if (!(total > 0)) return null;
-  let pick = 0;
-  if (key === "cohorts") {
-    pick = series.length - 1;
-    while (pick > 0 && series[pick]!.label === "Other") pick--;
-  } else {
-    for (let index = 1; index < values.length; index++) {
-      if (values[index]! > values[pick]!) pick = index;
-    }
-  }
-  const share = `${Math.round((values[pick]! / total) * 100)}%`;
-  const scope = anyHidden ? "the lines shown" : "current lines";
+  const insight = seriesInsight(
+    key,
+    series,
+    last,
+    anyHidden ? "the lines shown" : "current lines",
+  );
+  if (insight === null) return null;
   const first = parseTimestamp(source.ts[0] ?? "");
   const end = parseTimestamp(source.ts[last] ?? "");
   const range =
@@ -712,29 +709,7 @@ function stackedFooter(
         ? formatMonthYear(end)
         : `${formatMonthYear(first)} – ${formatMonthYear(end)}`
       : "";
-  return {
-    insight: STACKED_INSIGHTS[key](series[pick]!.label, share, scope),
-    range,
-  };
-}
-
-function survivalInsight(curve: readonly SurvivalPoint[]): string {
-  const half = curve.find((point) => point.percent <= 50);
-  if (half !== undefined) {
-    return `Half of new lines are gone within ${formatDuration(half.years)}.`;
-  }
-  const last = curve[curve.length - 1]!;
-  return `${Math.round(last.percent)}% of lines are still present after ${formatDuration(last.years)}.`;
-}
-
-function formatDuration(years: number): string {
-  if (years <= 0) return "0 months";
-  if (years < 1) {
-    const months = Math.max(1, Math.round(years * 12));
-    return `${months} ${months === 1 ? "month" : "months"}`;
-  }
-  const rounded = Math.round(years * 10) / 10;
-  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ${rounded === 1 ? "year" : "years"}`;
+  return { insight, range };
 }
 
 function summaryForStacked(
@@ -789,4 +764,9 @@ function dimension(
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
+}
+
+/** The last year on the survival chart's x axis. */
+export function survivalYearsAxis(curve: readonly SurvivalPoint[]): number {
+  return Math.max(1, Math.ceil(curve[curve.length - 1]?.years ?? 0));
 }
