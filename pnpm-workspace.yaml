@@ -1,3 +1,6 @@
+packages:
+  - .
+  - site
 overrides:
   vite@*: "catalog:"
 catalog:

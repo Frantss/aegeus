@@ -14,7 +14,7 @@ export default defineConfig({
   plugins: [sqlAsText],
   fmt: {
     printWidth: 80,
-    ignorePatterns: ["src/report/report-assets.generated.ts"],
+    ignorePatterns: ["src/report/report-assets.generated.ts", "prototype/"],
   },
   lint: {
     ignorePatterns: ["src/report/report-assets.generated.ts"],
