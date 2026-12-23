@@ -69,22 +69,6 @@
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
-.share-shift-tooltip {
-  position: absolute;
-  z-index: 3;
-  bottom: 100%;
-  left: 20%;
-  max-width: 80%;
-  padding: 8px 10px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.1);
-  font-size: 0.75rem;
-  white-space: normal;
-  pointer-events: none;
-}
 .language-comparison {
   padding-top: 8px;
 }

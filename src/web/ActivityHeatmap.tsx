@@ -8,7 +8,13 @@ import {
 } from "../charts";
 import "./activity-heatmap.css";
 import { activityPolicyLabel } from "./activity-policy";
+import {
+  ChartReadout,
+  useChartHover,
+  type ReadoutContent,
+} from "./chart-hover";
 import { activityLabels } from "./activity-labels";
+import { formatDate } from "./data";
 
 const DAY = 86_400_000;
 const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
@@ -19,6 +25,12 @@ const month = (time: number, offset: number) => {
 };
 type Person = ContributorActivity["contributors"][number];
 type Cell = { label: string; count: number | null; tone: string };
+type CellReading = { row: number; column: number; x: number; y: number };
+
+const commits = (count: number | null) =>
+  count === null
+    ? "Not fully observed"
+    : `${count} ${count === 1 ? "commit" : "commits"}${count === 0 ? ", inactive" : ""}`;
 
 function Heatmap(props: {
   rows: readonly { label: string; cells: readonly Cell[] }[];
@@ -26,11 +38,79 @@ function Heatmap(props: {
   title: string;
 }) {
   let root!: HTMLDivElement;
-  const [detail, setDetail] = createSignal(
-    "Select a square to see its details.",
-  );
+  let frame: HTMLDivElement | undefined;
+  const [frameWidth, setFrameWidth] = createSignal(0);
+  const [frameHeight, setFrameHeight] = createSignal(0);
+
+  /** Where a cell's center sits inside the frame, as a reading. */
+  function readingFor(cell: Element): CellReading | null {
+    if (frame === undefined) return null;
+    const [row, column] = (cell.getAttribute("data-position") ?? "")
+      .split(":")
+      .map(Number);
+    if (row === undefined || column === undefined) return null;
+    const box = cell.getBoundingClientRect();
+    const outer = frame.getBoundingClientRect();
+    setFrameWidth(outer.width);
+    setFrameHeight(outer.height);
+    return {
+      row,
+      column,
+      x: box.left + box.width / 2 - outer.left,
+      y: box.top + box.height / 2 - outer.top,
+    };
+  }
+
+  /** The cell under a point, or the nearest one in the same row when the point is in a gap. */
+  function cellAt(x: number, y: number): Element | null {
+    if (frame === undefined) return null;
+    const outer = frame.getBoundingClientRect();
+    const clientX = outer.left + x;
+    const clientY = outer.top + y;
+    const hit = document.elementFromPoint(clientX, clientY);
+    if (hit === null || !frame.contains(hit)) return null;
+    if (hit.classList.contains("activity-cell")) return hit;
+    const row = hit.closest(".activity-row");
+    if (row === null || row.classList.contains("activity-axis")) return null;
+    let best: Element | null = null;
+    let distance = Number.POSITIVE_INFINITY;
+    for (const cell of row.querySelectorAll(".activity-cell")) {
+      const box = cell.getBoundingClientRect();
+      const gap = Math.abs(box.left + box.width / 2 - clientX);
+      if (gap < distance) {
+        distance = gap;
+        best = cell;
+      }
+    }
+    return distance <= 12 ? best : null;
+  }
+
+  const hover = useChartHover<CellReading>({
+    pick: (x, y) => {
+      const cell = cellAt(x, y);
+      return cell === null ? null : readingFor(cell);
+    },
+  });
+  const readout = createMemo((): ReadoutContent | null => {
+    const reading = hover.active();
+    if (reading === null) return null;
+    const cell = props.rows[reading.row]?.cells[reading.column];
+    if (cell === undefined) return null;
+    return {
+      title: cell.label.replace(/\d{4}-\d{2}-\d{2}/g, (day) => formatDate(day)),
+      rows: [
+        {
+          label: "Commits",
+          value:
+            cell.count === null ? "Not fully observed" : String(cell.count),
+          color: cell.count === null ? undefined : cell.tone,
+        },
+      ],
+      x: reading.x,
+      y: reading.y,
+    };
+  });
   const [focus, setFocus] = createSignal("0:0");
-  const [focusedDetail, setFocusedDetail] = createSignal("");
   const tabPosition = () => {
     const [row, column] = focus().split(":").map(Number);
     return props.rows[row!]?.cells[column!] ? focus() : "0:0";
@@ -62,78 +142,93 @@ function Heatmap(props: {
     <section class="activity-map" aria-label={props.title}>
       <h4>{props.title}</h4>
       <div
-        class="activity-scroll"
-        tabindex={0}
-        aria-label={`${props.title}, scroll horizontally to see more; use arrow keys to move between squares`}
+        class="activity-frame"
+        ref={(element) => {
+          frame = element;
+          hover.host(element);
+        }}
+        onPointerMove={hover.handlers.onPointerMove}
+        onPointerDown={hover.handlers.onPointerDown}
+        onPointerLeave={hover.handlers.onPointerLeave}
+        onKeyDown={hover.handlers.onKeyDown}
+        onFocusIn={hover.handlers.onFocusIn}
+        onFocusOut={hover.handlers.onFocusOut}
       >
         <div
-          ref={(element) => (root = element)}
-          class="activity-grid"
-          style={{ "--activity-columns": props.columns.length }}
+          class="activity-scroll"
+          onScroll={() => {
+            if (!hover.fromKeyboard()) hover.show(null);
+          }}
+          tabindex={0}
+          aria-label={`${props.title}, scroll horizontally to see more; use arrow keys to move between squares`}
         >
-          <div class="activity-row activity-axis">
-            <span></span>
-            <For each={props.columns}>{(column) => <span>{column}</span>}</For>
+          <div
+            ref={(element) => (root = element)}
+            class="activity-grid"
+            style={{ "--activity-columns": props.columns.length }}
+          >
+            <div class="activity-row activity-axis">
+              <span></span>
+              <For each={props.columns}>
+                {(column) => <span>{column}</span>}
+              </For>
+            </div>
+            <For each={props.rows}>
+              {(row, ri) => (
+                <div class="activity-row">
+                  <span class="activity-label" title={row.label}>
+                    {row.label}
+                  </span>
+                  <For each={row.cells}>
+                    {(cell, ci) => {
+                      const text = () =>
+                        `${cell.label}: ${commits(cell.count)}`;
+                      return (
+                        <button
+                          type="button"
+                          class={
+                            cell.count === null
+                              ? "activity-cell activity-unobserved"
+                              : "activity-cell"
+                          }
+                          data-level={
+                            cell.count === null || cell.count === 0
+                              ? 0
+                              : cell.count < 3
+                                ? 1
+                                : cell.count < 5
+                                  ? 2
+                                  : cell.count < 9
+                                    ? 3
+                                    : 4
+                          }
+                          data-position={`${ri()}:${ci()}`}
+                          style={{ "--activity-tone": cell.tone }}
+                          aria-label={text()}
+                          tabindex={
+                            tabPosition() === `${ri()}:${ci()}` ? 0 : -1
+                          }
+                          onKeyDown={(event) => move(event, ri(), ci())}
+                          onFocus={(event) => {
+                            setFocus(`${ri()}:${ci()}`);
+                            if (event.currentTarget.matches(":focus-visible"))
+                              hover.show(readingFor(event.currentTarget), true);
+                          }}
+                        />
+                      );
+                    }}
+                  </For>
+                </div>
+              )}
+            </For>
           </div>
-          <For each={props.rows}>
-            {(row, ri) => (
-              <div class="activity-row">
-                <span class="activity-label" title={row.label}>
-                  {row.label}
-                </span>
-                <For each={row.cells}>
-                  {(cell, ci) => {
-                    const text = () =>
-                      `${cell.label}: ${cell.count === null ? "not fully observed" : `${cell.count} ${cell.count === 1 ? "commit" : "commits"}${cell.count === 0 ? ", inactive" : ""}`}`;
-                    return (
-                      <button
-                        type="button"
-                        class={
-                          cell.count === null
-                            ? "activity-cell activity-unobserved"
-                            : "activity-cell"
-                        }
-                        data-level={
-                          cell.count === null || cell.count === 0
-                            ? 0
-                            : cell.count < 3
-                              ? 1
-                              : cell.count < 5
-                                ? 2
-                                : cell.count < 9
-                                  ? 3
-                                  : 4
-                        }
-                        data-position={`${ri()}:${ci()}`}
-                        style={{ "--activity-tone": cell.tone }}
-                        aria-label={text()}
-                        tabindex={tabPosition() === `${ri()}:${ci()}` ? 0 : -1}
-                        onKeyDown={(event) => move(event, ri(), ci())}
-                        onFocus={() => {
-                          setFocus(`${ri()}:${ci()}`);
-                          setFocusedDetail(text());
-                          setDetail(text());
-                        }}
-                        onBlur={() => setFocusedDetail("")}
-                        onMouseEnter={() => setDetail(text())}
-                        onMouseLeave={() =>
-                          setDetail(
-                            focusedDetail() ||
-                              "Select a square to see its details.",
-                          )
-                        }
-                        onClick={() => setDetail(text())}
-                      />
-                    );
-                  }}
-                </For>
-              </div>
-            )}
-          </For>
         </div>
-      </div>
-      <div class="activity-detail" aria-live="polite">
-        {detail()}
+        <ChartReadout
+          content={readout()}
+          width={frameWidth()}
+          height={frameHeight()}
+          announce={false}
+        />
       </div>
     </section>
   );
