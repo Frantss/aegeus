@@ -12,8 +12,6 @@ export interface HistoryOptions {
   readonly allFiles: boolean;
   readonly workers: number;
   readonly ignoreWhitespace: boolean;
-  readonly blameAmbiguousRenames?: boolean;
-  readonly blameCacheScope?: string;
   readonly signal?: AbortSignal;
 }
 
@@ -79,11 +77,7 @@ async function buildHistory(
     repo.supportsDiffTrees &&
     samples.length > 0 &&
     (store === undefined ||
-      !store.hasBlameForCommit(
-        samples[0]!.oid,
-        options.ignoreWhitespace,
-        options.blameCacheScope,
-      ));
+      !store.hasBlameForCommit(samples[0]!.oid, options.ignoreWhitespace));
 
   return {
     commits,
@@ -276,7 +270,6 @@ async function changesSince(
   const cachedForCommit = store?.getBlamesForCommit(
     commit.oid,
     options.ignoreWhitespace,
-    options.blameCacheScope,
   );
   if (cachedForCommit !== undefined) {
     for (const path of cachedForCommit.keys()) {
@@ -292,12 +285,7 @@ async function changesSince(
   for (const path of additions) {
     const cached =
       cachedForCommit?.get(path) ??
-      store?.getBlame(
-        commit.oid,
-        path,
-        options.ignoreWhitespace,
-        options.blameCacheScope,
-      );
+      store?.getBlame(commit.oid, path, options.ignoreWhitespace);
     if (cached !== undefined) {
       blobs.add(path);
       prefetched.set(path, cached);
@@ -373,12 +361,7 @@ async function blamePaths(
   for (const path of paths) {
     const cached =
       prefetched?.get(path) ??
-      store?.getBlame(
-        commit.oid,
-        path,
-        options.ignoreWhitespace,
-        options.blameCacheScope,
-      );
+      store?.getBlame(commit.oid, path, options.ignoreWhitespace);
     if (cached !== undefined) results.set(path, new Map(cached));
     else pending.push(path);
   }
@@ -406,13 +389,7 @@ async function blamePaths(
             (lines.get(group.commit) ?? 0) + group.lineCount,
           );
         results.set(path, lines);
-        store?.putBlame(
-          commit.oid,
-          path,
-          options.ignoreWhitespace,
-          lines,
-          options.blameCacheScope,
-        );
+        store?.putBlame(commit.oid, path, options.ignoreWhitespace, lines);
       } catch (error) {
         if (failure === undefined) {
           failure = { error };

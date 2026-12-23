@@ -1,5 +1,5 @@
 import type { Datasets } from "../analysis/datasets";
-import type { DashboardSignals } from "../insights/dashboard-types";
+import type { ContributorAliases } from "../charts/contributor-colors";
 import {
   DEFAULT_THEME_PREFERENCE,
   THEME_STORAGE_KEY,
@@ -25,16 +25,14 @@ function serializePayload(
   repository: string,
   ref: string,
   theme: ThemePreference,
-  signals?: DashboardSignals,
-  signalsUnavailable?: true,
+  contributorAliases?: readonly ContributorAliases[],
 ): string {
   const json = JSON.stringify({
     data,
     repository,
     ref,
     theme,
-    signals,
-    signalsUnavailable,
+    contributorAliases,
   });
   return json
     .replaceAll("<", "\\u003c")
@@ -65,8 +63,7 @@ export function renderHtml(
   repository: string,
   ref: string,
   theme: ThemePreference = DEFAULT_THEME_PREFERENCE,
-  signals?: DashboardSignals,
-  signalsUnavailable?: true,
+  contributorAliases?: readonly ContributorAliases[],
 ): string {
   const heading = ref === "" ? repository : `${repository} @ ${ref}`;
   const payload = serializePayload(
@@ -74,8 +71,7 @@ export function renderHtml(
     repository,
     ref,
     theme,
-    signals,
-    signalsUnavailable,
+    contributorAliases,
   );
   return [
     "<!doctype html>",

@@ -164,57 +164,30 @@ test("isolates blame by ignoreWhitespace option", async () =>
     );
   }));
 
-test("isolates scoped blame from other scopes and legacy paths", async () =>
+test("ignores obsolete scoped rows in existing caches", async () =>
   withDirectory(async (directory) => {
-    await using store = await openStore(join(directory, "repository.db"));
+    const path = join(directory, "repository.db");
     const root = commit("root");
+    const store = await openStore(path);
     store.putCommits([root]);
-    const legacy = new Map([[root.oid, 1]]);
-    const scoped = new Map([[root.oid, 2]]);
-    const other = new Map([[root.oid, 3]]);
-    store.putBlame(root.oid, "nested/file.ts", false, legacy);
-    store.putBlame(root.oid, "nested/file.ts", false, scoped, "insights-v1");
-    store.putBlame(root.oid, "file.ts", false, other, "insights-v1_extra");
-    expect(store.getBlamesForCommit(root.oid, false)).toEqual(
-      new Map([["nested/file.ts", legacy]]),
+    store.putBlame(root.oid, "legacy.ts", false, new Map([[root.oid, 3]]));
+    await store[Symbol.asyncDispose]();
+    const db = new Database(path);
+    db.run("insert into paths(path) values ('/insights-v1/old.ts')");
+    db.run(
+      "update blame_files set path_id = (select id from paths where path = '/insights-v1/old.ts')",
     );
-    expect(store.getBlamesForCommit(root.oid, false, "insights-v1")).toEqual(
-      new Map([["nested/file.ts", scoped]]),
+    db.close();
+    await using reopened = await openStore(path);
+    expect(reopened.hasBlameForCommit(root.oid, false)).toBe(false);
+    expect(reopened.getBlamesForCommit(root.oid, false)).toBeUndefined();
+    expect(() =>
+      reopened.getBlame(root.oid, "/insights-v1/old.ts", false),
+    ).toThrow();
+    reopened.putBlame(root.oid, "legacy.ts", false, new Map([[root.oid, 4]]));
+    expect(reopened.getBlamesForCommit(root.oid, false)).toEqual(
+      new Map([["legacy.ts", new Map([[root.oid, 4]])]]),
     );
-    expect(
-      store.getBlamesForCommit(root.oid, false, "insights-v1_extra"),
-    ).toEqual(new Map([["file.ts", other]]));
-    expect(store.hasBlameForCommit(root.oid, false, "insights-v1_ext")).toBe(
-      false,
-    );
-    expect(
-      store.getBlame(root.oid, "file.ts", false, "insights-v1"),
-    ).toBeUndefined();
-    expect(store.getBlame(root.oid, "nested/file.ts", false)).toEqual(legacy);
-    expect(
-      store.getBlame(root.oid, "nested/file.ts", false, "insights-v1"),
-    ).toEqual(scoped);
-
-    for (const scope of ["", "insights-v1/nested", "%", "a b"]) {
-      expect(() => store.hasBlameForCommit(root.oid, false, scope)).toThrow();
-      expect(() => store.getBlamesForCommit(root.oid, false, scope)).toThrow();
-      expect(() => store.getBlame(root.oid, "file.ts", false, scope)).toThrow();
-      expect(() =>
-        store.putBlame(root.oid, "file.ts", false, other, scope),
-      ).toThrow();
-    }
-    expect(() =>
-      store.putBlame(root.oid, "/insights-v1/nested/file.ts", false, other),
-    ).toThrow();
-    expect(() =>
-      store.getBlame(root.oid, "/insights-v1/nested/file.ts", false),
-    ).toThrow();
-    expect(() =>
-      store.putChanges([{ commit: root.oid, paths: ["/absolute"] }]),
-    ).toThrow();
-    expect(
-      store.getBlame(root.oid, "nested/file.ts", false, "insights-v1"),
-    ).toEqual(scoped);
   }));
 
 test("stores explicit empty change sets and empty blame results", async () =>

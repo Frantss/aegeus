@@ -16,25 +16,12 @@ export interface BlameEntry {
   readonly path: string;
   readonly ignoreWhitespace: boolean;
   readonly lines: ReadonlyMap<string, number>;
-  readonly scope?: string;
-}
-
-function scopePrefix(scope?: string): string | undefined {
-  if (scope === undefined) return undefined;
-  if (!/^[a-zA-Z0-9_-]+$/.test(scope)) {
-    throw new Error("Invalid blame cache scope");
-  }
-  return `/${scope}/`;
 }
 
 function repositoryPath(path: string): string {
   if (path.startsWith("/"))
     throw new Error("Expected a repository-relative path");
   return path;
-}
-
-function blamePath(path: string, scope?: string): string {
-  return `${scopePrefix(scope) ?? ""}${repositoryPath(path)}`;
 }
 
 interface CommitRow {
@@ -94,7 +81,7 @@ export class Store implements AsyncDisposable {
   >;
   private readonly stmtHasBlameForCommit: Statement<
     { present: number },
-    [number, number, string, string, string, string]
+    [number, number]
   >;
 
   constructor(private readonly database: Database) {
@@ -172,7 +159,7 @@ export class Store implements AsyncDisposable {
     this.stmtHasBlameForCommit = database.query(
       `select 1 as present from blame_files bf join paths p on p.id = bf.path_id
        where bf.commit_id = ? and bf.ignore_whitespace = ?
-         and ((? = '' and substr(p.path, 1, 1) <> '/') or (? <> '' and substr(p.path, 1, length(?)) = ?)) limit 1`,
+         and substr(p.path, 1, 1) <> '/' limit 1`,
     );
   }
 
@@ -253,34 +240,21 @@ export class Store implements AsyncDisposable {
       .map((row) => ({ commit: row.commit_oid, path: row.path }));
   }
 
-  hasBlameForCommit(
-    commit: string,
-    ignoreWhitespace: boolean,
-    scope?: string,
-  ): boolean {
+  hasBlameForCommit(commit: string, ignoreWhitespace: boolean): boolean {
     this.assertOpen();
-    const prefix = scopePrefix(scope) ?? "";
     const commitId = this.lookupCommitId(commit);
     if (commitId === undefined) return false;
     return (
-      this.stmtHasBlameForCommit.get(
-        commitId,
-        ignoreWhitespace ? 1 : 0,
-        prefix,
-        prefix,
-        prefix,
-        prefix,
-      ) !== null
+      this.stmtHasBlameForCommit.get(commitId, ignoreWhitespace ? 1 : 0) !==
+      null
     );
   }
 
   getBlamesForCommit(
     commit: string,
     ignoreWhitespace: boolean,
-    scope?: string,
   ): Map<string, Map<string, number>> | undefined {
     this.assertOpen();
-    const prefix = scopePrefix(scope);
     const commitId = this.lookupCommitId(commit);
     if (commitId === undefined) return undefined;
     const rows = this.stmtGetBlamesForCommit.all(
@@ -290,16 +264,8 @@ export class Store implements AsyncDisposable {
     if (rows.length === 0) return undefined;
     const result = new Map<string, Map<string, number>>();
     for (const row of rows) {
-      if (
-        prefix === undefined
-          ? row.path.startsWith("/")
-          : !row.path.startsWith(prefix)
-      )
-        continue;
-      result.set(
-        prefix === undefined ? row.path : row.path.slice(prefix.length),
-        this.decodeBlamePayload(row.payload),
-      );
+      if (row.path.startsWith("/")) continue;
+      result.set(row.path, this.decodeBlamePayload(row.payload));
     }
     return result.size === 0 ? undefined : result;
   }
@@ -308,10 +274,9 @@ export class Store implements AsyncDisposable {
     commit: string,
     path: string,
     ignoreWhitespace: boolean,
-    scope?: string,
   ): Map<string, number> | undefined {
     this.assertOpen();
-    const key = blamePath(path, scope);
+    const key = repositoryPath(path);
     const commitId = this.lookupCommitId(commit);
     if (commitId === undefined) return undefined;
     const pathId = this.lookupPathId(key);
@@ -341,18 +306,11 @@ export class Store implements AsyncDisposable {
     path: string,
     ignoreWhitespace: boolean,
     lines: ReadonlyMap<string, number>,
-    scope?: string,
   ): void {
     this.assertOpen();
     this.database
       .transaction(() => {
-        this.writeBlameEntry({
-          commit,
-          path,
-          ignoreWhitespace,
-          lines,
-          ...(scope === undefined ? {} : { scope }),
-        });
+        this.writeBlameEntry({ commit, path, ignoreWhitespace, lines });
       })
       .immediate();
   }
@@ -367,7 +325,7 @@ export class Store implements AsyncDisposable {
 
   private writeBlameEntry(entry: BlameEntry): void {
     const commitId = this.requireCommitId(entry.commit);
-    const pathId = this.internPath(blamePath(entry.path, entry.scope));
+    const pathId = this.internPath(repositoryPath(entry.path));
     const payload = this.encodeBlamePayload(entry.lines);
     this.stmtUpsertBlame.run(
       commitId,

@@ -14,7 +14,8 @@ import { openBrowser } from "./browser";
 import { EventBroadcaster } from "./events";
 import { isLoopbackRequest } from "./loopback";
 import type { ThemePreference } from "../charts/themes";
-import type { DashboardSignals } from "../insights/dashboard-types";
+import { contributorAliasesFromCommits } from "../charts/contributor-aliases";
+import type { ContributorAliases } from "../charts/contributor-colors";
 
 export type ServeOptions = HistoryOptions & {
   readonly path: string;
@@ -162,8 +163,7 @@ export async function serve(options: ServeOptions): Promise<Server> {
 
     let report: {
       data: Datasets;
-      signals?: DashboardSignals;
-      signalsUnavailable?: true;
+      contributorAliases?: readonly ContributorAliases[];
     } | null = null;
     let lastCommit: string | undefined;
     let analysis: Promise<void> | undefined;
@@ -225,8 +225,7 @@ export async function serve(options: ServeOptions): Promise<Server> {
                 repositoryName,
                 ref,
                 options.theme,
-                report.signals,
-                report.signalsUnavailable,
+                report.contributorAliases,
               ),
               true,
             );
@@ -240,8 +239,7 @@ export async function serve(options: ServeOptions): Promise<Server> {
 
     async function analyze(): Promise<{
       data: Datasets;
-      signals?: DashboardSignals;
-      signalsUnavailable?: true;
+      contributorAliases?: readonly ContributorAliases[];
     }> {
       const tip = await resolveOptionalTip(repo, ref, controller.signal);
       throwIfAborted(controller.signal);
@@ -276,34 +274,12 @@ export async function serve(options: ServeOptions): Promise<Server> {
 
       const data = await buildDatasets({ ...history, snapshots: tracked });
       throwIfAborted(controller.signal);
-      let signals: DashboardSignals | undefined;
-      let signalsUnavailable: true | undefined;
-      try {
-        const { collectDashboardSignals } =
-          await import("../insights/dashboard");
-        const collected = await collectDashboardSignals({
-          repository: repo,
-          ref: tip,
-          selection: {
-            include: options.include,
-            exclude: options.exclude,
-            allFiles: options.allFiles,
-          },
-          ignoreWhitespace: options.ignoreWhitespace,
-          workers: options.workers,
-          store,
-          signal: controller.signal,
-        });
-        if (collected.anchor.oid === tip) signals = collected;
-        else signalsUnavailable = true;
-      } catch {
-        throwIfAborted(controller.signal);
-        signalsUnavailable = true;
-      }
       return {
         data,
-        ...(signals === undefined ? {} : { signals }),
-        ...(signalsUnavailable ? { signalsUnavailable } : {}),
+        contributorAliases: contributorAliasesFromCommits(
+          history.commits.values(),
+          controller.signal,
+        ),
       };
     }
 

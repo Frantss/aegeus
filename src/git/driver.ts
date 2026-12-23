@@ -97,7 +97,6 @@ export interface DiffTreesQuery extends QueryOptions {
   readonly pairs?: readonly (readonly [string, string])[];
   readonly withHunks?: boolean;
   readonly detectRenames?: boolean;
-  readonly detectCopies?: boolean;
   readonly ignoreWhitespace?: boolean;
   readonly firstParent?: boolean;
   readonly pathspecs?: readonly string[];

@@ -11,10 +11,6 @@ import {
 import * as v from "valibot";
 import packageJson from "../../package.json" with { type: "json" };
 import { DEFAULT_THEME_PREFERENCE, THEME_PREFERENCES } from "../charts/themes";
-import {
-  DEFAULT_INTELLIGENCE_CONFIG,
-  INSIGHT_IDS,
-} from "../insights/contracts";
 
 const DEFAULT_INTERVAL = 604800;
 const DEFAULT_WORKERS = 2;
@@ -29,7 +25,6 @@ export const DATASET_KEYS = [
 ] as const;
 
 export type DatasetKey = (typeof DATASET_KEYS)[number];
-export const INSPECT_INSIGHT_ACTIONS = ["modules", ...INSIGHT_IDS] as const;
 
 const integer = (min: number, max = Number.MAX_SAFE_INTEGER, name?: string) =>
   v.pipe(
@@ -49,17 +44,6 @@ const integer = (min: number, max = Number.MAX_SAFE_INTEGER, name?: string) =>
     v.maxValue(max, `must be at most ${max}`),
   );
 
-const numeric = v.pipe(
-  v.string(),
-  v.regex(/^(?:\d+(?:\.\d+)?|\.\d+)$/, "expects a number"),
-  v.transform(Number),
-  v.finite("is too large"),
-);
-const ratio = v.pipe(
-  numeric,
-  v.minValue(0, "must be between 0 and 1"),
-  v.maxValue(1, "must be between 0 and 1"),
-);
 const units: Record<string, number> = {
   s: 1,
   m: 60,
@@ -79,11 +63,6 @@ const seconds = (prefix: string) =>
     ),
     v.safeInteger("is too large"),
   );
-const duration = v.pipe(
-  seconds(""),
-  v.transform((seconds) => seconds * 1000),
-  v.safeInteger("is too large"),
-);
 const ref = option(v.optional(v.string(), "HEAD"), {
   description: "Reference to analyze",
   defaultDescription: "HEAD",
@@ -126,76 +105,6 @@ const filters = {
   allFiles: flag({ description: "Include all files" }),
 };
 
-const configOptions = {
-  ownerThreshold: option(
-    v.optional(ratio, String(DEFAULT_INTELLIGENCE_CONFIG.ownerThreshold)),
-    { name: "owner-threshold", description: "Minimum top owner share" },
-  ),
-  minLines: option(
-    v.optional(integer(0), String(DEFAULT_INTELLIGENCE_CONFIG.minLines)),
-    { name: "min-lines", description: "Minimum lines for ownership insights" },
-  ),
-  inactivityWindowMs: option(
-    v.optional(
-      duration,
-      String(DEFAULT_INTELLIGENCE_CONFIG.inactivityWindowMs / 1000),
-    ),
-    { name: "inactivity-window", description: "Inactivity window" },
-  ),
-  activityWindowMs: option(
-    v.optional(
-      duration,
-      String(DEFAULT_INTELLIGENCE_CONFIG.activityWindowMs / 1000),
-    ),
-    { name: "activity-window", description: "Activity window" },
-  ),
-  halfLifeMs: option(
-    v.optional(duration, String(DEFAULT_INTELLIGENCE_CONFIG.halfLifeMs / 1000)),
-    { name: "half-life", description: "Recency half-life" },
-  ),
-  driftWindowMs: option(
-    v.optional(
-      duration,
-      String(DEFAULT_INTELLIGENCE_CONFIG.driftWindowMs / 1000),
-    ),
-    { name: "drift-window", description: "Hotspot drift window" },
-  ),
-  minJoint: option(
-    v.optional(integer(0), String(DEFAULT_INTELLIGENCE_CONFIG.minJoint)),
-    { name: "min-joint", description: "Minimum joint commit support" },
-  ),
-  maxCommitFiles: option(
-    v.optional(integer(1), String(DEFAULT_INTELLIGENCE_CONFIG.maxCommitFiles)),
-    {
-      name: "max-commit-files",
-      description: "Maximum files per co-change commit",
-    },
-  ),
-  minWindowTouches: option(
-    v.optional(
-      integer(0),
-      String(DEFAULT_INTELLIGENCE_CONFIG.minWindowTouches),
-    ),
-    {
-      name: "min-window-touches",
-      description: "Minimum touches per drift window",
-    },
-  ),
-  minCouplingDelta: option(
-    v.optional(ratio, String(DEFAULT_INTELLIGENCE_CONFIG.minCouplingDelta)),
-    { name: "min-coupling-delta", description: "Minimum confidence change" },
-  ),
-  minOmissionConfidence: option(
-    v.optional(
-      ratio,
-      String(DEFAULT_INTELLIGENCE_CONFIG.minOmissionConfidence),
-    ),
-    {
-      name: "min-omission-confidence",
-      description: "Minimum omission confidence",
-    },
-  ),
-};
 const path = argument(v.optional(v.string(), "."), {
   required: false,
   description: "Repository path",
@@ -219,26 +128,6 @@ const inspectBase = {
   }),
   json: flag({ description: "Print results as JSON" }),
 };
-const by = option(
-  v.optional(
-    v.picklist(["file", "module"], "option '--by' expects 'file' or 'module'"),
-  ),
-  {
-    description: "Result grouping",
-  },
-);
-const scope = {
-  staged: flag({ description: "Check staged changes" }),
-  worktree: flag({ description: "Check worktree changes" }),
-  base: option(
-    v.optional(v.pipe(v.string(), v.minLength(1, "must not be empty"))),
-    {
-      description: "Check changes from merge-base",
-    },
-  ),
-};
-const insightOptions = { ...inspectBase, ...filters, ...configOptions };
-
 export const cli = command({
   ...meta({
     name: "aegeus",
@@ -254,20 +143,6 @@ export const cli = command({
   [validate]: (parsed) => {
     if (parsed.noCache && parsed.database !== undefined) {
       throw new Error("option '--no-cache' cannot be used with '--database'");
-    }
-    if ("staged" in parsed) {
-      const count =
-        Number(parsed.staged) +
-        Number(parsed.worktree) +
-        Number(parsed.base !== undefined);
-      if (count > 1)
-        throw new Error(
-          "options '--staged', '--worktree', and '--base' cannot be combined",
-        );
-      if (count === 0)
-        throw new Error(
-          `${parsed.command} needs a scope: --staged, --worktree, or --base <ref>`,
-        );
     }
   },
   ...rootShared,
@@ -330,7 +205,7 @@ export const cli = command({
     ),
   }),
   inspect: command({
-    ...meta({ description: "Inspect repository history and insights" }),
+    ...meta({ description: "Inspect repository history" }),
     hotspots: command({
       ...meta({ description: "List the files with the most changes" }),
       ...inspectBase,
@@ -345,73 +220,6 @@ export const cli = command({
         description: "Repository-relative file",
       }),
       ...inspectBase,
-    }),
-    modules: command({
-      ...meta({ description: "Inspect repository modules" }),
-      ...insightOptions,
-    }),
-    "ownership-concentration": command({
-      ...meta({ description: "Find files with concentrated ownership" }),
-      ...insightOptions,
-      by,
-    }),
-    redundancy: command({
-      ...meta({ description: "Find redundant ownership" }),
-      ...insightOptions,
-      by,
-    }),
-    "inactive-ownership": command({
-      ...meta({ description: "Find inactive owners" }),
-      ...insightOptions,
-      by,
-    }),
-    "active-hotspots": command({
-      ...meta({ description: "Find active hotspots" }),
-      ...insightOptions,
-    }),
-    "hotspot-drift": command({
-      ...meta({ description: "Find changing hotspots" }),
-      ...insightOptions,
-    }),
-    "maintenance-exposure": command({
-      ...meta({ description: "Measure maintenance exposure" }),
-      ...insightOptions,
-    }),
-    "module-coupling": command({
-      ...meta({ description: "Inspect coupling between modules" }),
-      ...insightOptions,
-    }),
-    "coupling-evolution": command({
-      ...meta({ description: "Track how coupling changes over time" }),
-      ...insightOptions,
-    }),
-    "change-amplification": command({
-      ...meta({ description: "Find changes that affect many files" }),
-      ...insightOptions,
-      by,
-    }),
-    "related-files": command({
-      ...meta({
-        description: "Find files related to a repository file",
-      }),
-      file: argument(
-        v.pipe(
-          v.string("inspect related-files needs a repo-relative file"),
-          v.nonEmpty("inspect related-files needs a repo-relative file"),
-        ),
-        { required: true, description: "Repository-relative file" },
-      ),
-      ...insightOptions,
-    }),
-    "unexpected-omissions": command({
-      ...meta({ description: "Find likely omitted files in a change" }),
-      ...insightOptions,
-      ...scope,
-    }),
-    "reviewer-suggestions": command({
-      ...meta({ description: "Suggest reviewers for a change" }),
-      ...insightOptions,
-      ...scope,
     }),
   }),
 });
