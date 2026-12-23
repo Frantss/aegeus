@@ -81,3 +81,29 @@ export function runFrames(
     handle = null;
   };
 }
+
+/** Where a paused playhead stood: the snapshot on show and the exact position between snapshots. */
+export interface PausedPlayhead {
+  stamp: string;
+  position: number;
+}
+
+/**
+ * The position to resume from, or null to start at the selected snapshot.
+ * A pause is kept only while the same snapshot is still selected and the
+ * position still falls between it and the next one, so a seek, a step or a
+ * refreshed timeline always snaps to a real snapshot.
+ */
+export function resumePosition(
+  paused: PausedPlayhead | null,
+  stamps: readonly string[],
+  positions: readonly number[],
+  selected: number,
+): number | null {
+  if (paused === null || stamps[selected] !== paused.stamp) return null;
+  const start = positions[selected];
+  const next = positions[selected + 1];
+  if (start === undefined || paused.position < start) return null;
+  if (next !== undefined && paused.position >= next) return null;
+  return paused.position;
+}
