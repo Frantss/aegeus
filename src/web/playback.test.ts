@@ -5,6 +5,7 @@ import {
   playbackSpanMs,
   playbackStart,
   reconcileSnapshot,
+  resumePosition,
   runFrames,
   snapshotAtPosition,
 } from "./playback";
@@ -80,6 +81,40 @@ describe("snapshot playback", () => {
     queue.shift()?.(0);
     cancel();
     expect(cancelled).toBe(1);
+  });
+
+  test("resumes from the exact paused position between snapshots", () => {
+    const stamps = ["a", "b", "c"];
+    const positions = [0, 0.4, 1];
+    expect(
+      resumePosition({ stamp: "b", position: 0.55 }, stamps, positions, 1),
+    ).toBe(0.55);
+    expect(
+      resumePosition({ stamp: "a", position: 0.1 }, stamps, positions, 0),
+    ).toBe(0.1);
+  });
+
+  test("snaps to the snapshot after a seek, a step or a refresh", () => {
+    const stamps = ["a", "b", "c"];
+    const positions = [0, 0.4, 1];
+    expect(resumePosition(null, stamps, positions, 1)).toBeNull();
+    expect(
+      resumePosition({ stamp: "b", position: 0.55 }, stamps, positions, 2),
+    ).toBeNull();
+    expect(
+      resumePosition(
+        { stamp: "b", position: 0.55 },
+        ["a", "x", "c"],
+        positions,
+        1,
+      ),
+    ).toBeNull();
+    expect(
+      resumePosition({ stamp: "b", position: 0.3 }, stamps, positions, 1),
+    ).toBeNull();
+    expect(
+      resumePosition({ stamp: "a", position: 0.4 }, stamps, positions, 0),
+    ).toBeNull();
   });
 
   test("reconciles manual selection by timestamp and keeps the tip following", () => {

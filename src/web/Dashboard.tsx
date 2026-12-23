@@ -28,8 +28,10 @@ import {
   advancePlayhead,
   playbackStart,
   reconcileSnapshot,
+  resumePosition,
   runFrames,
   snapshotAtPosition,
+  type PausedPlayhead,
 } from "./playback";
 import "./dashboard-integration.css";
 import {
@@ -192,6 +194,8 @@ function DashboardContent(props: DashboardProps) {
   const [speed, setSpeed] = createSignal(1);
   /** Where playback is on the time axis while playing; null when stopped. */
   const [playhead, setPlayhead] = createSignal<number | null>(null);
+  /** Where the user paused, so resuming continues from there; null after a seek or step. */
+  const [paused, setPaused] = createSignal<PausedPlayhead | null>(null);
   const [view, setView] = createSignal("overview");
   const available = <T,>(
     capability:
@@ -216,6 +220,7 @@ function DashboardContent(props: DashboardProps) {
 
   function select(index: number) {
     setPlaying(false);
+    setPaused(null);
     moveTo(index);
   }
 
@@ -229,7 +234,7 @@ function DashboardContent(props: DashboardProps) {
   }
 
   function chooseCompare(index: number) {
-    setPlaying(false);
+    pause();
     setPeriod(null);
     setCompareCursor(
       stamps()[Math.max(0, Math.min(index, selected()))] ?? null,
@@ -253,26 +258,37 @@ function DashboardContent(props: DashboardProps) {
     }
   });
 
-  /** The snapshot playback starts from; set just before playing begins. */
+  /** The snapshot and exact position playback starts from; set just before playing begins. */
   let playStart = 0;
+  let playFrom: number | null = null;
+  /** The running playhead, read when pausing; it moves every frame without rendering. */
+  let playheadAt: number | null = null;
+  const reduceMotion = () =>
+    typeof matchMedia === "function" &&
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /** The playhead between snapshots while playing, else the selected snapshot. */
+  const resumeAt = () =>
+    resumePosition(paused(), stamps(), positions(), selected());
+
+  /** The playhead while playing or paused between snapshots, else the selected snapshot. */
   const position = () => {
     const moving = playing() ? playhead() : null;
-    return moving ?? positions()[selected()] ?? 0;
+    if (moving !== null) return moving;
+    const held = reduceMotion() ? null : resumeAt();
+    return held ?? positions()[selected()] ?? 0;
   };
 
   createEffect(playing, (running) => {
     if (!running) return;
-    const reduced =
-      typeof matchMedia === "function" &&
-      matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = reduceMotion();
     let current = playStart;
-    let at = positions()[current] ?? 0;
+    let at = playFrom ?? positions()[current] ?? 0;
+    playheadAt = at;
     const stop = runFrames(
       (elapsed) => {
         const next = advancePlayhead(at, elapsed, last(), speed());
         at = next.position;
+        playheadAt = at;
         const index = snapshotAtPosition(positions(), at);
         if (index !== current) {
           current = index;
@@ -290,25 +306,42 @@ function DashboardContent(props: DashboardProps) {
     );
     return () => {
       stop();
+      playheadAt = null;
       setPlayhead(null);
     };
   });
   onSettled(() => {
     const visibility = () => {
-      if (document.hidden) setPlaying(false);
+      if (document.hidden) pause();
     };
     document.addEventListener("visibilitychange", visibility);
     return () => document.removeEventListener("visibilitychange", visibility);
   });
 
+  /** Stops playback and keeps the exact playhead, so playing again continues from it. */
+  function pause() {
+    if (!playing()) return;
+    const stamp = stamps()[selected()];
+    setPaused(
+      playheadAt === null || stamp === undefined
+        ? null
+        : { stamp, position: playheadAt },
+    );
+    setPlaying(false);
+  }
+
   function togglePlayback() {
     if (playing()) {
-      setPlaying(false);
+      pause();
       return;
     }
-    const start = playbackStart(selected(), last());
+    const held = resumeAt();
+    const start =
+      held === null ? playbackStart(selected(), last()) : selected();
     if (start === null || document.hidden) return;
     playStart = start;
+    playFrom = held;
+    setPaused(null);
     moveTo(start);
     setPlaying(true);
   }
@@ -418,7 +451,7 @@ function DashboardContent(props: DashboardProps) {
                 label: `Compare with ${choice.label}`,
                 selected: period()?.key === choice.key,
                 onSelect: () => {
-                  setPlaying(false);
+                  pause();
                   setPeriod(choice);
                 },
               }))}
@@ -471,7 +504,7 @@ function DashboardContent(props: DashboardProps) {
               class="seg-button"
               aria-pressed={view() === item.id ? "true" : "false"}
               onClick={() => {
-                setPlaying(false);
+                pause();
                 setView(item.id);
               }}
             >
