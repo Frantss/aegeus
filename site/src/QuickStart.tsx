@@ -5,6 +5,7 @@ const command = "npx aegeus@next serve .";
 export function QuickStart() {
   const [copied, setCopied] = createSignal<"command" | "prompt" | null>(null);
   const [manual, setManual] = createSignal("");
+  let field!: HTMLInputElement;
   let reset: number;
   onCleanup(() => clearTimeout(reset));
 
@@ -22,6 +23,7 @@ export function QuickStart() {
       reset = window.setTimeout(() => setCopied(null), 2400);
     } catch {
       setManual(value);
+      requestAnimationFrame(() => field.focus());
     }
   }
 
@@ -35,6 +37,7 @@ export function QuickStart() {
       </div>
       <button
         class="command"
+        hidden={!!manual()}
         type="button"
         aria-label="Copy run command"
         onClick={() => copy("command")}
@@ -58,11 +61,15 @@ export function QuickStart() {
             ? "Prompt copied"
             : ""}
       </span>
-      <label hidden={!manual()}>
+      <label class="manual-copy" hidden={!manual()}>
         Copy manually
         <input
           readonly
+          ref={(element) => {
+            field = element;
+          }}
           value={manual()}
+          onBlur={() => setManual("")}
           onFocus={(event) => event.currentTarget.select()}
           onClick={(event) => event.currentTarget.select()}
         />
