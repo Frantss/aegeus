@@ -157,3 +157,73 @@ test("falls back to the default theme for unknown or missing names", () => {
     expect(boot.ok && boot.payload.theme).toBe("system");
   }
 });
+
+test("round trips optional signals and ignores malformed or missing signals", async () => {
+  const { parseDashboardPayload } = await import("../src/web/data");
+  const events = {
+    totalCommits: 1,
+    mergeCommits: 0,
+    emptyCommits: 0,
+    oversizedCommits: 0,
+    touchEventCount: 1,
+    cochangeEventCount: 1,
+    maxCommitFiles: 50,
+  };
+  const ownership = {
+    blameRowsReused: 0,
+    blameRowsFallback: 1,
+    missingFiles: [],
+    unknownLines: 0,
+    ignoreWhitespace: false,
+  };
+  const signals = {
+    version: 1 as const,
+    anchor: { oid: "abc", committedAt: 1 },
+    activityWindowMs: 1,
+    minimumJoint: 5,
+    maxCommitFiles: 50,
+    coverage: { selectedFiles: 1, events, ownership },
+    ownership: [],
+    activity: { files: [], modules: [], directories: [] },
+    related: {
+      files: { nodes: [], edges: [] },
+      modules: { nodes: [], edges: [] },
+    },
+  };
+  const html = renderHtml(fixture, "repo", "HEAD", "system", signals);
+  const parsed = parseBootPayload(
+    capture(DATA_SCRIPT, html, "embedded data script"),
+  );
+  expect(parsed.ok && parsed.payload.signals).toEqual(signals);
+  const old = parseBootPayload(JSON.stringify({ data: fixture }));
+  expect(old.ok && old.payload.signals).toBeUndefined();
+  const bad = parseBootPayload(
+    JSON.stringify({ data: fixture, signals: { version: 1 } }),
+  );
+  expect(bad.ok && bad.payload.data).toEqual(fixture);
+  expect(bad.ok && bad.payload.signals).toBeUndefined();
+  expect(parseDashboardPayload({ data: fixture, signals })).toEqual({
+    data: fixture,
+    signals,
+  });
+  expect(
+    parseDashboardPayload({ data: fixture, signals: { version: 1 } }),
+  ).toEqual({ data: fixture });
+  const unavailable = renderHtml(
+    fixture,
+    "repo",
+    "HEAD",
+    "system",
+    undefined,
+    true,
+  );
+  const unavailableBoot = parseBootPayload(
+    capture(DATA_SCRIPT, unavailable, "embedded data script"),
+  );
+  expect(unavailableBoot.ok && unavailableBoot.payload.signalsUnavailable).toBe(
+    true,
+  );
+  expect(
+    parseDashboardPayload({ data: fixture, signalsUnavailable: true }),
+  ).toEqual({ data: fixture, signalsUnavailable: true });
+});

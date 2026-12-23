@@ -248,6 +248,32 @@ test("writes an HTML report to the output file", async () => {
       const html = await readFile(output, "utf8");
       expect(html).toContain("<!doctype html>");
       expect(html).toContain('id="aegeus-data"');
+      const payload = JSON.parse(
+        /<script type="application\/json" id="aegeus-data">([\s\S]*?)<\/script>/.exec(
+          html,
+        )![1]!,
+      ) as { signals?: { anchor: { oid: string } } };
+      const oid = spawnSync("git", ["rev-parse", "HEAD"], {
+        cwd: path,
+        encoding: "utf8",
+      }).stdout.trim();
+      expect(payload.signals?.anchor.oid).toBe(oid);
+      const uncached = runCli([
+        "report",
+        path,
+        "--output",
+        output,
+        "--quiet",
+        "--no-cache",
+      ]);
+      expect(uncached.status).toBe(0);
+      const uncachedHtml = await readFile(output, "utf8");
+      const uncachedPayload = JSON.parse(
+        /<script type="application\/json" id="aegeus-data">([\s\S]*?)<\/script>/.exec(
+          uncachedHtml,
+        )![1]!,
+      ) as { signals?: { anchor: { oid: string } } };
+      expect(uncachedPayload.signals?.anchor.oid).toBe(oid);
       expect(await readdir(directory)).toEqual(["report.html"]);
     } finally {
       await rm(directory, { recursive: true, force: true });
