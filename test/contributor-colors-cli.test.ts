@@ -11,8 +11,7 @@ import {
   renderChart,
 } from "../src/charts";
 import { openRepository } from "../src/git";
-import { contributorAliasesFromCommits } from "../src/insights/dashboard-aliases";
-import { collectDashboardSignals } from "../src/insights/dashboard";
+import { contributorAliasesFromCommits } from "../src/charts/contributor-aliases";
 import { renderPng } from "../src/report/png";
 
 test("CLI author PNG uses history aliases without collecting signals", async () => {
@@ -91,22 +90,34 @@ test("CLI author PNG uses history aliases without collecting signals", async () 
         aliases: ["Alice", "Zoe"],
       });
       expect(JSON.stringify(aliases)).not.toContain("@example.org");
-      const dashboard = await collectDashboardSignals({ repository });
-      expect(
-        dashboard.ownership.flatMap((row) =>
-          row.contributors.map((owner) => owner.name),
-        ),
-      ).toEqual(["Bob"]);
-      expect(dashboard.contributorAliases).toEqual(aliases);
-      expect(dashboard.contributorAliases).toContainEqual({
-        name: "Alice",
-        aliases: ["Alice", "Zoe"],
-      });
+      const htmlOutput = join(root, "authors.html");
+      const html = spawnSync(
+        process.execPath,
+        [
+          join(import.meta.dir, "../src/cli/main.ts"),
+          "report",
+          root,
+          "--no-cache",
+          "--output",
+          htmlOutput,
+          "--quiet",
+        ],
+        { encoding: "utf8" },
+      );
+      expect(html.status).toBe(0);
+      const embedded = await readFile(htmlOutput, "utf8");
+      const payload = JSON.parse(
+        /<script type="application\/json" id="aegeus-data">([\s\S]*?)<\/script>/.exec(
+          embedded,
+        )![1]!,
+      );
+      expect(payload.contributorAliases).toEqual(aliases);
+      expect(payload.signals).toBeUndefined();
       const datasets = await buildDatasets(history);
       const scale = createContributorColorScale(
         datasets.authors.labels,
         getTheme("light"),
-        dashboard.contributorAliases,
+        aliases,
       );
       const scopedHistory = await analyzeHistory(repository, {
         ref: "HEAD",

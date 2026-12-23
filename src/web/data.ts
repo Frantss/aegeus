@@ -1,5 +1,5 @@
 import type { Datasets, Series } from "../analysis/datasets";
-import type { DashboardSignals } from "../insights/dashboard-types";
+import type { ContributorAliases } from "../charts/contributor-colors";
 import {
   DEFAULT_THEME_PREFERENCE,
   isThemePreference,
@@ -11,14 +11,12 @@ export interface BootPayload {
   repository: string;
   ref: string;
   theme: ThemePreference;
-  signals?: DashboardSignals;
-  signalsUnavailable?: true;
+  contributorAliases?: readonly ContributorAliases[];
 }
 
 export interface DashboardPayload {
   data: Datasets;
-  signals?: DashboardSignals;
-  signalsUnavailable?: true;
+  contributorAliases?: readonly ContributorAliases[];
 }
 
 type BootResult =
@@ -63,11 +61,8 @@ export function parseBootPayload(raw: string | null): BootResult {
       repository: typeof repository === "string" ? repository : "",
       ref: typeof ref === "string" ? ref : "",
       theme: isThemePreference(theme) ? theme : DEFAULT_THEME_PREFERENCE,
-      ...(isDashboardSignals(parsed["signals"])
-        ? { signals: parsed["signals"] }
-        : {}),
-      ...(parsed["signalsUnavailable"] === true
-        ? { signalsUnavailable: true as const }
+      ...(isContributorAliases(parsed["contributorAliases"])
+        ? { contributorAliases: parsed["contributorAliases"] }
         : {}),
     },
   };
@@ -93,123 +88,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const finite = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
-const strings = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
-const id = (value: unknown): boolean =>
-  value === null || typeof value === "string";
-const counts = (value: unknown): boolean =>
-  isRecord(value) && finite(value["prior"]) && finite(value["recent"]);
-const activityRows = (value: unknown): boolean =>
-  Array.isArray(value) &&
-  value.every(
-    (row) =>
-      isRecord(row) &&
-      id(row["id"]) &&
-      typeof row["name"] === "string" &&
-      counts(row["all"]) &&
-      counts(row["withoutGenerated"]),
-  );
-const relationships = (value: unknown): boolean =>
-  isRecord(value) &&
-  Array.isArray(value["nodes"]) &&
-  value["nodes"].every(
-    (node: unknown) =>
-      isRecord(node) &&
-      id(node["id"]) &&
-      typeof node["name"] === "string" &&
-      finite(node["touches"]),
-  ) &&
-  Array.isArray(value["edges"]) &&
-  value["edges"].every(
-    (edge: unknown) =>
-      isRecord(edge) &&
-      id(edge["first"]) &&
-      id(edge["second"]) &&
-      finite(edge["joint"]),
-  );
-
-export function isDashboardSignals(value: unknown): value is DashboardSignals {
-  if (
-    !isRecord(value) ||
-    value["version"] !== 1 ||
-    !isRecord(value["anchor"]) ||
-    typeof value["anchor"]["oid"] !== "string" ||
-    !finite(value["anchor"]["committedAt"]) ||
-    !finite(value["activityWindowMs"]) ||
-    !finite(value["minimumJoint"]) ||
-    !finite(value["maxCommitFiles"])
-  )
-    return false;
-  const coverage = value["coverage"];
-  if (
-    !isRecord(coverage) ||
-    !finite(coverage["selectedFiles"]) ||
-    !isRecord(coverage["events"]) ||
-    !isRecord(coverage["ownership"])
-  )
-    return false;
-  const events = coverage["events"];
-  if (
-    ![
-      "totalCommits",
-      "mergeCommits",
-      "emptyCommits",
-      "oversizedCommits",
-      "touchEventCount",
-      "cochangeEventCount",
-      "maxCommitFiles",
-    ].every((key) => finite(events[key]))
-  )
-    return false;
-  const ownerCoverage = coverage["ownership"];
-  if (
-    !finite(ownerCoverage["blameRowsReused"]) ||
-    !finite(ownerCoverage["blameRowsFallback"]) ||
-    !strings(ownerCoverage["missingFiles"]) ||
-    !finite(ownerCoverage["unknownLines"]) ||
-    typeof ownerCoverage["ignoreWhitespace"] !== "boolean"
-  )
-    return false;
-  if (
-    !Array.isArray(value["ownership"]) ||
-    !value["ownership"].every((row: unknown) => {
-      if (
-        !isRecord(row) ||
-        !isRecord(row["module"]) ||
-        !id(row["module"]["id"]) ||
-        typeof row["module"]["name"] !== "string" ||
-        !finite(row["module"]["fileCount"]) ||
-        !finite(row["totalLines"]) ||
-        !strings(row["missingFiles"]) ||
-        !finite(row["unknownLines"]) ||
-        !Array.isArray(row["contributors"])
-      )
-        return false;
-      return row["contributors"].every(
-        (contributor: unknown) =>
-          isRecord(contributor) &&
-          typeof contributor["name"] === "string" &&
-          finite(contributor["lines"]) &&
-          finite(contributor["share"]) &&
-          (contributor["latestModuleTouch"] === null ||
-            finite(contributor["latestModuleTouch"])) &&
-          typeof contributor["unknown"] === "boolean",
-      );
-    })
-  )
-    return false;
-  const activity = value["activity"];
-  const related = value["related"];
+function isContributorAliases(value: unknown): value is ContributorAliases[] {
   return (
-    isRecord(activity) &&
-    activityRows(activity["files"]) &&
-    activityRows(activity["modules"]) &&
-    activityRows(activity["directories"]) &&
-    isRecord(related) &&
-    relationships(related["files"]) &&
-    relationships(related["modules"])
+    Array.isArray(value) &&
+    value.every(
+      (entry) =>
+        isRecord(entry) &&
+        typeof entry["name"] === "string" &&
+        Array.isArray(entry["aliases"]) &&
+        entry["aliases"].every((alias: unknown) => typeof alias === "string"),
+    )
   );
 }
 
@@ -217,11 +105,8 @@ export function parseDashboardPayload(value: unknown): DashboardPayload | null {
   if (!isRecord(value) || !isDatasets(value["data"])) return null;
   return {
     data: value["data"],
-    ...(isDashboardSignals(value["signals"])
-      ? { signals: value["signals"] }
-      : {}),
-    ...(value["signalsUnavailable"] === true
-      ? { signalsUnavailable: true as const }
+    ...(isContributorAliases(value["contributorAliases"])
+      ? { contributorAliases: value["contributorAliases"] }
       : {}),
   };
 }

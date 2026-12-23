@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Commit } from "../git";
-import type { DashboardSignals } from "./dashboard-types";
+import type { ContributorAliases } from "./contributor-colors";
 
 const EMAIL =
   /[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9.-]*[A-Z0-9])?/gi;
@@ -10,7 +10,7 @@ const normalize = (value: string) =>
 export function contributorAliasesFromCommits(
   commits: Iterable<Pick<Commit, "author">>,
   signal?: AbortSignal,
-): NonNullable<DashboardSignals["contributorAliases"]> {
+): ContributorAliases[] {
   const namesByIdentity = new Map<string, Map<string, number>>();
   const identitiesByName = new Map<string, Set<string>>();
   for (const { author } of commits) {

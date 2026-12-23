@@ -4,7 +4,6 @@ import { help } from "@argix/runner";
 import { render } from "@argix/terminal";
 import { parse, UsageError } from "@argix/parse";
 import { cli } from "../src/cli/definition";
-import { INSIGHT_IDS } from "../src/insights/contracts";
 
 const parseData = async (argv: string[]) => (await parse(cli, argv)).data;
 
@@ -38,47 +37,6 @@ describe("options before and around the command", () => {
     });
   });
 
-  test("insight-specific options may precede inspect", async () => {
-    expect(
-      await parseData(["--by", "module", "inspect", "redundancy"]),
-    ).toMatchObject({ command: "inspect redundancy", by: "module" });
-    expect(
-      await parseData(["--staged", "inspect", "unexpected-omissions"]),
-    ).toMatchObject({ command: "inspect unexpected-omissions", staged: true });
-  });
-
-  test("insight-specific options may sit between inspect and the action", async () => {
-    expect(
-      await parseData([
-        "inspect",
-        "--base",
-        "origin/main",
-        "--min-omission-confidence",
-        "0.7",
-        "reviewer-suggestions",
-        "repo",
-      ]),
-    ).toMatchObject({
-      command: "inspect reviewer-suggestions",
-      base: "origin/main",
-      path: "repo",
-      minOmissionConfidence: 0.7,
-    });
-    expect(
-      await parseData([
-        "inspect",
-        "--owner-threshold=0.6",
-        "--inactivity-window",
-        "30d",
-        "inactive-ownership",
-      ]),
-    ).toMatchObject({
-      command: "inspect inactive-ownership",
-      ownerThreshold: 0.6,
-      inactivityWindowMs: 30 * 86_400_000,
-    });
-  });
-
   test("an option value that looks like a flag or command is still a value", async () => {
     expect(
       await parseData(["inspect", "hotspots", "--ref", "-odd"]),
@@ -94,13 +52,6 @@ describe("options before and around the command", () => {
   test("options before the command are validated against the command", async () => {
     await rejects(["--port", "80", "analyze"]);
     await rejects(["--staged", "inspect", "hotspots"]);
-    await rejects([
-      "--by",
-      "file",
-      "inspect",
-      "unexpected-omissions",
-      "--staged",
-    ]);
   });
 });
 
@@ -119,9 +70,6 @@ describe("end of options", () => {
     expect(
       await parseData(["inspect", "coupling", "--json", "--", "-x.ts", "repo"]),
     ).toMatchObject({ file: "-x.ts", path: "repo", json: true });
-    expect(
-      await parseData(["inspect", "related-files", "--", "--help"]),
-    ).toMatchObject({ file: "--help" });
   });
 
   test("options after it are not parsed, even with extra positionals", async () => {
@@ -165,19 +113,6 @@ describe("negations and repeated options", () => {
   test("single-value options use the last value and lists accumulate", async () => {
     expect(
       await parseData([
-        "inspect",
-        "ownership-concentration",
-        "--limit",
-        "1",
-        "--limit=2",
-        "--by",
-        "file",
-        "--by",
-        "module",
-      ]),
-    ).toMatchObject({ limit: 2, by: "module" });
-    expect(
-      await parseData([
         "analyze",
         "--include",
         "a",
@@ -194,37 +129,6 @@ describe("negations and repeated options", () => {
 });
 
 describe("parsed data shape", () => {
-  test("insight data carries every default and the full config", async () => {
-    const command = await parseData([
-      "inspect",
-      "unexpected-omissions",
-      "--staged",
-    ]);
-    expect(command).toMatchObject({
-      command: "inspect unexpected-omissions",
-      path: ".",
-      ref: "HEAD",
-      noCache: false,
-      json: false,
-      quiet: false,
-      include: [],
-      exclude: [],
-      ignoreWhitespace: false,
-      workers: 2,
-      allFiles: false,
-      staged: true,
-      worktree: false,
-      base: undefined,
-      ownerThreshold: 0.8,
-      minLines: 20,
-      minJoint: 5,
-      maxCommitFiles: 50,
-      minOmissionConfidence: 0.5,
-    });
-    expect(command).not.toHaveProperty("config");
-    expect(Object.keys(command)).not.toContain("file");
-  });
-
   test("hotspots and coupling data stay minimal", async () => {
     const hotspots = await parseData(["inspect", "hotspots"]);
     if (hotspots.command !== "inspect hotspots")
@@ -254,34 +158,19 @@ describe("parsed data shape", () => {
   });
 
   test("results do not share mutable arrays between parses", async () => {
-    const first = await parseData(["inspect", "redundancy", "--include", "a"]);
-    const second = await parseData(["inspect", "redundancy"]);
+    const first = await parseData(["analyze", "--include", "a"]);
+    const second = await parseData(["analyze"]);
     expect(second).toMatchObject({ include: [] });
-    if (first.command !== "inspect redundancy")
-      throw new Error("expected redundancy");
+    if (first.command !== "analyze") throw new Error("expected analyze");
     expect(first.include).toEqual(["a"]);
     first.include.push("b");
-    expect(await parseData(["inspect", "redundancy"])).toMatchObject({
+    expect(await parseData(["analyze"])).toMatchObject({
       include: [],
     });
   });
-
-  test("scope options are only accepted where the action supports them", async () => {
-    await rejects(["inspect", "hotspots", "--staged"]);
-    await rejects(["inspect", "redundancy", "--worktree"]);
-    await rejects(["inspect", "hotspots", "--by", "file"]);
-    await rejects(["inspect", "unexpected-omissions"]);
-    await rejects([
-      "inspect",
-      "unexpected-omissions",
-      "--staged",
-      "--worktree",
-    ]);
-    await rejects(["inspect", "related-files"]);
-  });
 });
 
-const CANONICAL_ACTIONS = ["hotspots", "coupling", "modules", ...INSIGHT_IDS];
+const CANONICAL_ACTIONS = ["hotspots", "coupling"];
 
 const plain = (text: Parameters<typeof render>[0]): string => render(text);
 
@@ -304,45 +193,14 @@ describe("cli definition", () => {
     expect([...actions].sort()).toEqual([...CANONICAL_ACTIONS].sort());
   });
 
-  test("scoped flags appear only on the actions that accept them", async () => {
-    const omissions = plain(
-      await help(cli, ["inspect", "unexpected-omissions"]),
-    );
-    expect(omissions).toContain("inspect unexpected-omissions");
-    for (const flag of ["--staged", "--worktree", "--base"]) {
-      expect(omissions).toContain(flag);
-    }
-    expect(omissions).not.toContain("--by");
-
-    const ownership = plain(
-      await help(cli, ["inspect", "ownership-concentration"]),
-    );
-    expect(ownership).toContain("--by");
-    expect(ownership).toContain("--owner-threshold");
-    for (const flag of ["--staged", "--worktree", "--base"]) {
-      expect(ownership).not.toContain(flag);
-    }
-  });
-
   test("aliases and the file argument show in help", async () => {
-    const related = plain(await help(cli, ["inspect", "related-files"]));
-    expect(related).toContain("inspect related-files");
-    expect(related).toMatch(/file/i);
+    const coupling = plain(await help(cli, ["inspect", "coupling"]));
+    expect(coupling).toContain("inspect coupling");
+    expect(coupling).toMatch(/file/i);
     const hotspots = plain(await help(cli, ["inspect", "hotspots"]));
     expect(hotspots).toContain("--quiet");
     expect(hotspots).toContain("-q");
     expect(hotspots).toContain("--limit");
     expect(hotspots).not.toContain("--owner-threshold");
   });
-});
-
-test("inspect durations reject overflow and identify the affected field", async () => {
-  const prefix = ["inspect", "modules", "--half-life"];
-  await expect(parseData([...prefix, "9007199254741"])).rejects.toThrow(
-    "is too large",
-  );
-  await expect(parseData([...prefix, "never"])).rejects.toThrow(
-    "expects whole seconds",
-  );
-  await rejects(["inspect", "modules", "--interval", "1d"]);
 });

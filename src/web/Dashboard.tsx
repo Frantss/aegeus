@@ -3,14 +3,13 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
 import type { SeriesKey, ThemeName, ThemePreference } from "../charts";
 import { createContributorColorScale, getTheme } from "../charts";
-import type { DashboardSignals } from "../insights/dashboard-types";
+import type { ContributorAliases } from "../charts";
 import { formatMonthYear } from "../charts/svg";
 import { BreakdownCard, type BreakdownTab } from "./Breakdown";
 import { MenuButton } from "./components";
 import { formatCount, formatDate, timelineOf } from "./data";
 import { exportChartPng } from "./exportPng";
 import { Overview } from "./OverviewCard";
-import { Signals } from "./Signals";
 import {
   COMPARE_PERIODS,
   compareIndexFor,
@@ -76,7 +75,7 @@ interface DashboardProps {
   themePreference: ThemePreference;
   onThemePreference: (next: ThemePreference) => void;
   alert: string | null;
-  signals?: DashboardSignals;
+  contributorAliases?: readonly ContributorAliases[];
 }
 
 const THEME_CHOICES: readonly { preference: ThemePreference; label: string }[] =
@@ -91,7 +90,7 @@ export function Dashboard(props: DashboardProps) {
     createContributorColorScale(
       props.data.authors.labels,
       getTheme(props.theme),
-      props.signals?.contributorAliases,
+      props.contributorAliases,
     ),
   );
   const stamps = createMemo(() => timelineOf(props.data));
@@ -287,11 +286,6 @@ export function Dashboard(props: DashboardProps) {
           </For>
         </div>
       </Show>
-
-      <Signals
-        signals={props.signals}
-        contributorColors={contributorColors()}
-      />
 
       <footer class="report-footer">
         <p>

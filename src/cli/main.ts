@@ -7,7 +7,6 @@ import { terminal } from "@argix/terminal/bun";
 import {
   cli,
   DATASET_KEYS,
-  INSPECT_INSIGHT_ACTIONS,
   type DatasetKey,
   type Parsed,
   type AnalyzeCommand,
@@ -18,18 +17,7 @@ import { buildDatasets } from "../analysis/datasets";
 import { analyzeHistory, type HistoryOptions } from "../analysis/history";
 import { collectChanges, collectHistory } from "../collectors";
 import { openRepository } from "../git";
-import type { InsightRunAction } from "../insights/contracts";
-import { runInsight } from "../insights/run";
-import type { ChangeScope } from "../insights/scope";
-import type { DashboardSignals } from "../insights/dashboard-types";
-import type { Store } from "../storage";
 import { openDatabase, resolveDatabasePath } from "./database";
-import {
-  formatInsightCoverage,
-  formatInspectReport,
-  resolveRepositoryRoot,
-  serializeJson,
-} from "./intelligence";
 import {
   emptyHistory,
   raceAbort,
@@ -45,9 +33,7 @@ interface Analysis {
   readonly datasets: Datasets;
   readonly commits: number;
   readonly snapshots: number;
-  readonly signals?: DashboardSignals;
-  readonly signalsUnavailable?: true;
-  readonly contributorAliases?: DashboardSignals["contributorAliases"];
+  readonly contributorAliases?: readonly import("../charts").ContributorAliases[];
 }
 
 function errorMessage(error: unknown): string {
@@ -75,7 +61,6 @@ function summary(analysis: Analysis, notes: readonly string[]): string {
 async function computeAnalysis(
   command: AnalyzeCommand | ReportCommand,
   signal: AbortSignal,
-  includeSignals = false,
   includeContributorAliases = false,
 ): Promise<Analysis> {
   const repo = await raceAbort(signal, openRepository(command.path));
@@ -88,7 +73,7 @@ async function computeAnalysis(
     }
 
     const historyOptions: HistoryOptions = {
-      ref: includeSignals ? tip : command.ref,
+      ref: command.ref,
       interval: command.interval,
       include: command.include,
       exclude: command.exclude,
@@ -100,7 +85,6 @@ async function computeAnalysis(
 
     const runWithHistory = async (
       history: Awaited<ReturnType<typeof analyzeHistory>>,
-      store?: Store,
     ): Promise<Analysis> => {
       let snapshots = 0;
       const counted = (async function* () {
@@ -116,42 +100,14 @@ async function computeAnalysis(
       throwIfAborted(signal);
       const contributorAliases = includeContributorAliases
         ? (
-            await import("../insights/dashboard-aliases")
+            await import("../charts/contributor-aliases")
           ).contributorAliasesFromCommits(history.commits.values(), signal)
         : undefined;
-      let signals: DashboardSignals | undefined;
-      let signalsUnavailable: true | undefined;
-      if (includeSignals) {
-        try {
-          const { collectDashboardSignals } =
-            await import("../insights/dashboard");
-          const collected = await collectDashboardSignals({
-            repository: repo,
-            ref: tip,
-            selection: {
-              include: command.include,
-              exclude: command.exclude,
-              allFiles: command.allFiles,
-            },
-            ignoreWhitespace: command.ignoreWhitespace,
-            workers: command.workers,
-            signal,
-            ...(store === undefined ? {} : { store }),
-          });
-          if (collected.anchor.oid === tip) signals = collected;
-          else signalsUnavailable = true;
-        } catch {
-          throwIfAborted(signal);
-          signalsUnavailable = true;
-        }
-      }
       return {
         datasets,
         commits: history.commits.size,
         snapshots,
         ...(contributorAliases === undefined ? {} : { contributorAliases }),
-        ...(signals === undefined ? {} : { signals }),
-        ...(signalsUnavailable ? { signalsUnavailable } : {}),
       };
     };
 
@@ -170,7 +126,7 @@ async function computeAnalysis(
     throwIfAborted(signal);
     const history = await collectHistory(repo, store, historyOptions);
     throwIfAborted(signal);
-    return await runWithHistory(history, store);
+    return await runWithHistory(history);
   } finally {
     await repo[Symbol.asyncDispose]();
   }
@@ -184,10 +140,6 @@ interface Insight {
 type ChangeCommand = Extract<
   Parsed,
   { command: "inspect hotspots" | "inspect coupling" }
->;
-type InsightCommand = Extract<
-  Parsed,
-  { command: `inspect ${InsightRunAction}` }
 >;
 
 async function computeInsights(
@@ -302,8 +254,7 @@ async function writeOutputFile(
 async function writeHtmlReport(
   command: ReportCommand,
   datasets: Datasets,
-  signals?: DashboardSignals,
-  signalsUnavailable?: true,
+  aliases?: readonly import("../charts").ContributorAliases[],
 ): Promise<void> {
   const { renderHtml } = await import("../report/html");
   const html = renderHtml(
@@ -311,8 +262,7 @@ async function writeHtmlReport(
     command.path,
     command.ref,
     command.theme,
-    signals,
-    signalsUnavailable,
+    aliases,
   );
   await writeOutputFile(command.output, html);
 }
@@ -324,7 +274,7 @@ async function writePngReports(
   command: ReportCommand,
   datasets: Datasets,
   signal: AbortSignal,
-  aliases?: DashboardSignals["contributorAliases"],
+  aliases?: readonly import("../charts").ContributorAliases[],
 ): Promise<void> {
   const { createContributorColorScale, getTheme, renderChart, resolveTheme } =
     await import("../charts");
@@ -405,9 +355,9 @@ async function report(
   const analysis = await computeAnalysis(
     command,
     signal,
-    command.format === "html",
-    command.format === "png" &&
-      (command.chart === undefined || command.chart === "authors"),
+    command.format === "html" ||
+      (command.format === "png" &&
+        (command.chart === undefined || command.chart === "authors")),
   );
   throwIfAborted(signal);
 
@@ -416,14 +366,8 @@ async function report(
     await writeHtmlReport(
       command,
       analysis.datasets,
-      analysis.signals,
-      analysis.signalsUnavailable,
+      analysis.contributorAliases,
     );
-    if (analysis.signalsUnavailable && !command.quiet) {
-      process.stderr.write(
-        "Warning: Repository signals could not be collected. Historical charts are still available.\n",
-      );
-    }
     note = `Wrote report to ${command.output}`;
   } else {
     await writePngReports(
@@ -443,62 +387,6 @@ async function report(
   return 0;
 }
 
-function scopeOf(command: InsightCommand): ChangeScope | undefined {
-  if (!("staged" in command)) return undefined;
-  if (command.staged === true) return { kind: "staged" };
-  if (command.worktree === true) return { kind: "worktree" };
-  if (command.base !== undefined) {
-    return { kind: "ref", base: command.base, target: command.ref };
-  }
-  return undefined;
-}
-
-async function computeIntelligenceReport(
-  command: InsightCommand,
-  signal: AbortSignal,
-) {
-  const root = await resolveRepositoryRoot(command.path, signal);
-  throwIfAborted(signal);
-  const databasePath = await resolveDatabasePath(command.path, command, signal);
-  await using store = await openDatabase(databasePath);
-  throwIfAborted(signal);
-  const scope = scopeOf(command);
-  const action = INSPECT_INSIGHT_ACTIONS.find(
-    (id) => command.command === `inspect ${id}`,
-  );
-  if (!action) throw new Error(`Unknown insight: ${command.command}`);
-  return await runInsight({
-    root,
-    action,
-    ref: command.ref,
-    selection: {
-      include: command.include,
-      exclude: command.exclude,
-      allFiles: command.allFiles,
-    },
-    ignoreWhitespace: command.ignoreWhitespace,
-    config: {
-      ownerThreshold: command.ownerThreshold,
-      minLines: command.minLines,
-      inactivityWindowMs: command.inactivityWindowMs,
-      activityWindowMs: command.activityWindowMs,
-      halfLifeMs: command.halfLifeMs,
-      driftWindowMs: command.driftWindowMs,
-      minJoint: command.minJoint,
-      maxCommitFiles: command.maxCommitFiles,
-      minWindowTouches: command.minWindowTouches,
-      minCouplingDelta: command.minCouplingDelta,
-      minOmissionConfidence: command.minOmissionConfidence,
-    },
-    store,
-    signal,
-    workers: command.workers,
-    ...("by" in command ? { by: command.by } : {}),
-    ...("file" in command ? { path: command.file } : {}),
-    ...(scope === undefined ? {} : { scope }),
-  });
-}
-
 async function inspectChanges(
   command: ChangeCommand,
   signal: AbortSignal,
@@ -514,28 +402,6 @@ async function inspectChanges(
   }
   return 0;
 }
-async function inspectInsight(
-  command: InsightCommand,
-  signal: AbortSignal,
-): Promise<number> {
-  const report = await computeIntelligenceReport(command, signal);
-  throwIfAborted(signal);
-  const limited =
-    command.limit === undefined
-      ? report
-      : { ...report, items: report.items.slice(0, command.limit) };
-  if (command.json) {
-    process.stdout.write(`${serializeJson(limited)}\n`);
-  } else {
-    process.stdout.write(formatInspectReport(limited));
-    if (!command.quiet)
-      process.stderr.write(
-        formatInsightCoverage(report, "by" in command ? command.by : undefined),
-      );
-  }
-  return 0;
-}
-
 async function serve(command: ServeCommand): Promise<number> {
   const controller = new AbortController();
   let stopping = false;
@@ -599,8 +465,6 @@ export async function main(argv = Bun.argv.slice(2)): Promise<number> {
         case "inspect hotspots":
         case "inspect coupling":
           return inspectChanges(data, signal);
-        default:
-          return inspectInsight(data, signal);
       }
     },
   });

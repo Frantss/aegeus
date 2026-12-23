@@ -91,12 +91,7 @@ function LiveApp(props: { initial: BootPayload }) {
       ? null
       : {
           data: props.initial.data,
-          ...(props.initial.signals === undefined
-            ? {}
-            : { signals: props.initial.signals }),
-          ...(props.initial.signalsUnavailable
-            ? { signalsUnavailable: true as const }
-            : {}),
+          contributorAliases: props.initial.contributorAliases,
         },
   );
   const data = () => report()?.data ?? null;
@@ -252,22 +247,13 @@ function LiveApp(props: { initial: BootPayload }) {
         {(datasets) => (
           <Dashboard
             data={datasets()}
-            signals={report()?.signals}
+            contributorAliases={report()?.contributorAliases}
             repository={props.initial.repository}
             revision={props.initial.ref}
             theme={theme()}
             themePreference={preference()}
             onThemePreference={setPreference}
-            alert={
-              [
-                failure() ?? notice(),
-                report()?.signalsUnavailable
-                  ? "Repository signals could not be collected. Historical charts are still available."
-                  : null,
-              ]
-                .filter((message): message is string => message !== null)
-                .join(" ") || null
-            }
+            alert={failure() ?? notice()}
           />
         )}
       </Show>

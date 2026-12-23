@@ -3,7 +3,6 @@ import { parse, parseRequest, safeParse } from "@argix/parse";
 import { THEME_PREFERENCES } from "../src/charts/themes";
 import { cli, type Parsed } from "../src/cli/definition";
 import { resolveReportOptions } from "../src/cli/report-options";
-import { DEFAULT_INTELLIGENCE_CONFIG } from "../src/insights/contracts";
 
 type Command<Name extends Parsed["command"]> = Extract<
   Parsed,
@@ -104,19 +103,6 @@ const hotspots = (
   json: false,
   ...overrides,
 });
-
-const insight = {
-  ...shared,
-  path: ".",
-  limit: undefined,
-  json: false,
-  include: [],
-  exclude: [],
-  ignoreWhitespace: false,
-  workers: 2,
-  allFiles: false,
-  ...DEFAULT_INTELLIGENCE_CONFIG,
-};
 
 test("uses defaults with no arguments", async () => {
   expect(await parsed([])).toStrictEqual(analyze());
@@ -537,178 +523,24 @@ test("rejects malformed inspect commands", async () => {
   }
 });
 
-test("parses inspect insights with default intelligence config", async () => {
-  expect(await parsed(["inspect", "modules"])).toStrictEqual({
-    command: "inspect modules",
-    ...insight,
-  });
-  expect(await parsed(["inspect", "hotspot-drift", "repo"])).toStrictEqual({
-    command: "inspect hotspot-drift",
-    ...insight,
-    path: "repo",
-  });
-});
-
-test("parses every intelligence config option", async () => {
-  expect(
-    await parsed([
-      "inspect",
-      "active-hotspots",
-      "--owner-threshold",
-      "0.6",
-      "--min-lines",
-      "10",
-      "--inactivity-window",
-      "30d",
-      "--activity-window",
-      "2w",
-      "--half-life",
-      "90d",
-      "--drift-window",
-      "60d",
-      "--min-joint",
-      "2",
-      "--max-commit-files",
-      "25",
-      "--min-window-touches",
-      "1",
-      "--min-coupling-delta",
-      "0.25",
-      "--min-omission-confidence",
-      "0.75",
-    ]),
-  ).toStrictEqual({
-    command: "inspect active-hotspots",
-    ...insight,
-    ownerThreshold: 0.6,
-    minLines: 10,
-    inactivityWindowMs: 30 * 86_400_000,
-    activityWindowMs: 14 * 86_400_000,
-    halfLifeMs: 90 * 86_400_000,
-    driftWindowMs: 60 * 86_400_000,
-    minJoint: 2,
-    maxCommitFiles: 25,
-    minWindowTouches: 1,
-    minCouplingDelta: 0.25,
-    minOmissionConfidence: 0.75,
-  });
-});
-
-test("rejects invalid intelligence config values", async () => {
-  const cases: Array<[string, string, string]> = [
-    ["--owner-threshold", "1.5", "ownerThreshold"],
-    ["--owner-threshold", "abc", "ownerThreshold"],
-    ["--min-lines", "-1", "minLines"],
-    ["--inactivity-window", "1x", "inactivityWindowMs"],
-    ["--max-commit-files", "0", "maxCommitFiles"],
-    ["--min-coupling-delta", "2", "minCouplingDelta"],
-    ["--min-omission-confidence", "-0.1", "minOmissionConfidence"],
-  ];
-  for (const [flag, raw, key] of cases) {
-    expect(await validationPathOf(["inspect", "modules", flag, raw])).toEqual([
-      key,
-    ]);
-  }
-});
-
-test("accepts the by grouping only for insights that support it", async () => {
+test("rejects removed repository insight actions", async () => {
   for (const action of [
+    "modules",
     "ownership-concentration",
     "redundancy",
     "inactive-ownership",
+    "active-hotspots",
+    "hotspot-drift",
+    "maintenance-exposure",
+    "module-coupling",
+    "coupling-evolution",
     "change-amplification",
+    "related-files",
+    "unexpected-omissions",
+    "reviewer-suggestions",
   ]) {
-    expect(await parsed(["inspect", action, "--by", "module"])).toMatchObject({
-      command: `inspect ${action}`,
-      by: "module",
-    });
-    expect(await parsed(["inspect", action])).toMatchObject({ by: undefined });
+    expect(await codesOf(["inspect", action])).toContain("unknown-command");
   }
-  expect(
-    await validationPathOf(["inspect", "redundancy", "--by", "dir"]),
-  ).toEqual(["by"]);
-  expect(await codesOf(["inspect", "modules", "--by", "file"])).toContain(
-    "unknown-option",
-  );
-});
-
-test("parses related-files with its required file", async () => {
-  expect(
-    await parsed([
-      "inspect",
-      "related-files",
-      "src/a.ts",
-      "repo",
-      "--limit",
-      "3",
-    ]),
-  ).toStrictEqual({
-    command: "inspect related-files",
-    ...insight,
-    file: "src/a.ts",
-    path: "repo",
-    limit: 3,
-  });
-  expect(await messageOf(["inspect", "related-files"])).toContain(
-    "inspect related-files needs a repo-relative file",
-  );
-  expect(await messageOf(["inspect", "related-files", ""])).toContain(
-    "inspect related-files needs a repo-relative file",
-  );
-});
-
-test("parses change scopes for scoped insights", async () => {
-  for (const action of [
-    "unexpected-omissions",
-    "reviewer-suggestions",
-  ] as const) {
-    expect(await parsed(["inspect", action, "--staged"])).toStrictEqual({
-      command: `inspect ${action}`,
-      ...insight,
-      staged: true,
-      worktree: false,
-      base: undefined,
-    });
-    expect(await parsed(["inspect", action, "--worktree"])).toMatchObject({
-      staged: false,
-      worktree: true,
-      base: undefined,
-    });
-    expect(
-      await parsed(["inspect", action, "--base", "main", "--ref", "feature"]),
-    ).toMatchObject({
-      staged: false,
-      worktree: false,
-      base: "main",
-      ref: "feature",
-    });
-  }
-});
-
-test("requires exactly one change scope", async () => {
-  for (const action of [
-    "unexpected-omissions",
-    "reviewer-suggestions",
-  ] as const) {
-    expect(await messageOf(["inspect", action])).toContain(
-      `inspect ${action} needs a scope: --staged, --worktree, or --base <ref>`,
-    );
-    for (const extra of [
-      ["--staged", "--worktree"],
-      ["--staged", "--base", "main"],
-      ["--worktree", "--base", "main"],
-    ]) {
-      expect(await messageOf(["inspect", action, ...extra])).toContain(
-        "options '--staged', '--worktree', and '--base' cannot be combined",
-      );
-    }
-  }
-  expect(
-    await validationPathOf(["inspect", "unexpected-omissions", "--base", ""]),
-  ).toEqual(["base"]);
-  expect(await codesOf(["inspect", "modules", "--staged"])).toContain(
-    "unknown-option",
-  );
 });
 
 test("parses every theme for report and serve", async () => {
@@ -732,7 +564,7 @@ test("rejects invalid themes and themes on other commands", async () => {
   expect(await codesOf(["analyze", "--theme", "dark"])).toContain(
     "unknown-option",
   );
-  expect(await codesOf(["inspect", "modules", "--theme", "dark"])).toContain(
+  expect(await codesOf(["inspect", "hotspots", "--theme", "dark"])).toContain(
     "unknown-option",
   );
 });

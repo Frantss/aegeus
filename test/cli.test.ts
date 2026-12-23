@@ -273,28 +273,9 @@ test("writes an HTML report to the output file", async () => {
         /<script type="application\/json" id="aegeus-data">([\s\S]*?)<\/script>/.exec(
           html,
         )![1]!,
-      ) as { signals?: { anchor: { oid: string } } };
-      const oid = spawnSync("git", ["rev-parse", "HEAD"], {
-        cwd: path,
-        encoding: "utf8",
-      }).stdout.trim();
-      expect(payload.signals?.anchor.oid).toBe(oid);
-      const uncached = runCli([
-        "report",
-        path,
-        "--output",
-        output,
-        "--quiet",
-        "--no-cache",
-      ]);
-      expect(uncached.status).toBe(0);
-      const uncachedHtml = await readFile(output, "utf8");
-      const uncachedPayload = JSON.parse(
-        /<script type="application\/json" id="aegeus-data">([\s\S]*?)<\/script>/.exec(
-          uncachedHtml,
-        )![1]!,
-      ) as { signals?: { anchor: { oid: string } } };
-      expect(uncachedPayload.signals?.anchor.oid).toBe(oid);
+      );
+      expect(payload.signals).toBeUndefined();
+      expect(payload.contributorAliases).toBeArray();
       expect(await readdir(directory)).toEqual(["report.html"]);
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -533,11 +514,11 @@ test("writes all six PNG charts into the default output directory", async () => 
 });
 
 test("runner renders help for a nested action without running its analysis", () => {
-  const result = runCli(["inspect", "unexpected-omissions", "--help"]);
+  const result = runCli(["inspect", "hotspots", "--help"]);
   expect(result.status).toBe(0);
   expect(result.stderr).toBe("");
-  expect(result.stdout).toContain("aegeus inspect unexpected-omissions");
-  expect(result.stdout).toContain("--worktree");
+  expect(result.stdout).toContain("aegeus inspect hotspots");
+  expect(result.stdout).toContain("--limit");
   expect(result.stdout).not.toContain("--chart");
   expect(result.stdout).not.toContain("\x1b[");
 });
