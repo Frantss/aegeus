@@ -1,0 +1,4 @@
+.tanstack/
+.vite/
+.output/
+src/routeTree.gen.ts
