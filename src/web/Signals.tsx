@@ -7,11 +7,11 @@ import type {
   DashboardWindowCounts,
 } from "../insights/dashboard-types";
 import { formatCount } from "./data";
+import { RelatedChanges } from "./RelatedChanges";
 import { ownershipMatching } from "./signal-queries";
 import "./signals.css";
 
 type Group = "files" | "modules" | "directories";
-type RelatedKind = "files" | "modules";
 type Sort = "active" | "rising" | "declining";
 
 const percentage = (part: number, total: number) =>
@@ -29,9 +29,6 @@ export function Signals(props: {
   const [sort, setSort] = createSignal<Sort>("active");
   const [generated, setGenerated] = createSignal(false);
   const [activityLimit, setActivityLimit] = createSignal(8);
-  const [kind, setKind] = createSignal<RelatedKind>("files");
-  const [selectedIndex, setSelectedIndex] = createSignal(0);
-  const [relatedLimit, setRelatedLimit] = createSignal(10);
 
   const ownership = createMemo(() =>
     ownershipMatching(
@@ -67,31 +64,6 @@ export function Signals(props: {
         .flatMap((row) => [counts(row).prior, counts(row).recent]),
     ),
   );
-  const graph = () => props.signals?.related[kind()];
-  const nodes = () => graph()?.nodes ?? [];
-  const selected = () => nodes()[selectedIndex()];
-  const peers = createMemo(() => {
-    const source = selected();
-    if (!source) return [];
-    const byId = new Map(
-      nodes().map((node, index) => [node.id, { node, index }]),
-    );
-    return (graph()?.edges ?? [])
-      .flatMap((edge) => {
-        const other =
-          edge.first === source.id
-            ? edge.second
-            : edge.second === source.id
-              ? edge.first
-              : undefined;
-        if (other === undefined) return [];
-        const target = byId.get(other);
-        return target ? [{ ...target, joint: edge.joint }] : [];
-      })
-      .sort(
-        (a, b) => b.joint - a.joint || a.node.name.localeCompare(b.node.name),
-      );
-  });
   const windowDays = () =>
     Math.round((props.signals?.activityWindowMs ?? 0) / 86400000);
 
@@ -293,123 +265,7 @@ export function Signals(props: {
                 </p>
               </section>
             </div>
-            <section
-              class="signals-panel signals-related"
-              aria-labelledby="related-title"
-            >
-              <h3 id="related-title">What changes together?</h3>
-              <p class="signals-note">
-                Choose a file or module, then select a peer to navigate. Only
-                peers present at the analyzed revision are shown.
-              </p>
-              <div class="signals-controls">
-                <label class="signals-control">
-                  Look at{" "}
-                  <select
-                    value={kind()}
-                    onChange={(e) => {
-                      setKind(e.currentTarget.value as RelatedKind);
-                      setSelectedIndex(0);
-                      setRelatedLimit(10);
-                    }}
-                  >
-                    <option value="files">File</option>
-                    <option value="modules">Module</option>
-                  </select>
-                </label>
-                <Show when={nodes().length > 0}>
-                  <label class="signals-control signals-selection">
-                    Selected {kind() === "files" ? "file" : "module"}{" "}
-                    <select
-                      value={String(selectedIndex())}
-                      onChange={(e) => {
-                        setSelectedIndex(Number(e.currentTarget.value));
-                        setRelatedLimit(10);
-                      }}
-                    >
-                      <For each={nodes()}>
-                        {(node, index) => (
-                          <option value={String(index())}>{node.name}</option>
-                        )}
-                      </For>
-                    </select>
-                  </label>
-                </Show>
-              </div>
-              <Show
-                when={selected()}
-                fallback={<p>No {kind()} are available at this revision.</p>}
-              >
-                {(source) => (
-                  <>
-                    <p class="signals-note">
-                      {source().name} · {peers().length} peers with at least{" "}
-                      {signals().minimumJoint} joint commits. Forward and
-                      reverse bars use a 0–100% scale.
-                    </p>
-                    <For
-                      each={peers().slice(0, relatedLimit())}
-                      fallback={
-                        <p>
-                          No peers meet the joint-commit threshold. Choose
-                          another file or module.
-                        </p>
-                      }
-                    >
-                      {(peer) => (
-                        <div class="signals-row">
-                          <div class="signals-row-head">
-                            <button
-                              class="signals-link"
-                              type="button"
-                              onClick={() => {
-                                setSelectedIndex(peer.index);
-                                setRelatedLimit(10);
-                              }}
-                            >
-                              {peer.node.name}
-                            </button>
-                            <span>{peer.joint} joint commits</span>
-                          </div>
-                          <Bar
-                            label="Forward"
-                            value={peer.joint}
-                            max={source().touches}
-                            percent
-                          />
-                          <Bar
-                            label="Reverse"
-                            value={peer.joint}
-                            max={peer.node.touches}
-                            percent
-                            prior
-                          />
-                          <p class="signals-note">
-                            {peer.joint} / {source().touches} selected touches ·{" "}
-                            {peer.joint} / {peer.node.touches} peer touches
-                          </p>
-                        </div>
-                      )}
-                    </For>
-                    <Show when={peers().length > relatedLimit()}>
-                      <button
-                        type="button"
-                        onClick={() => setRelatedLimit(relatedLimit() + 10)}
-                      >
-                        Show more peers ({peers().length - relatedLimit()}{" "}
-                        remaining)
-                      </button>
-                    </Show>
-                  </>
-                )}
-              </Show>
-              <p class="signals-note">
-                Eligible commits include single-file commits and exclude merges
-                and commits changing more than {signals().maxCommitFiles}{" "}
-                selected files. Percentages use all eligible touches of each
-                side.
-              </p>
-            </section>
+            <RelatedChanges signals={signals()} />
           </>
         )}
       </Show>
@@ -518,7 +374,6 @@ function Bar(props: {
   value: number;
   max: number;
   prior?: boolean;
-  percent?: boolean;
 }) {
   const [active, setActive] = createSignal(false);
   const description = () =>
@@ -539,9 +394,7 @@ function Bar(props: {
           style={{ width: percentage(props.value, props.max) }}
         />
       </button>
-      <span>
-        {props.percent ? percentage(props.value, props.max) : props.value}
-      </span>
+      <span>{props.value}</span>
       <Show when={active()}>
         <span class="signals-readout" role="status">
           {description()}

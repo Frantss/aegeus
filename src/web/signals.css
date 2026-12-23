@@ -266,15 +266,3 @@
     grid-template-columns: 3.5rem minmax(0, 1fr) 3rem;
   }
 }
-
-.signals-selection {
-  flex: 1 1 16rem;
-}
-.signals-panel .signals-link {
-  padding: 0.4rem 0;
-  border: 0;
-  color: var(--accent-ink);
-  text-align: left;
-  text-decoration: underline;
-  font-weight: 600;
-}
