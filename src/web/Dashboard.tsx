@@ -1,6 +1,18 @@
 /** @jsxImportSource @solidjs/web */
-import { For, Show, createMemo, createSignal } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onSettled,
+} from "solid-js";
 import type { Datasets } from "../analysis/datasets";
+import type {
+  DashboardCapabilities,
+  HistorySelection,
+  RepositoryReport,
+} from "../analysis/dashboard-contracts";
 import type { SeriesKey, ThemeName, ThemePreference } from "../charts";
 import { createContributorColorScale, getTheme } from "../charts";
 import type { ContributorAliases } from "../charts";
@@ -10,6 +22,10 @@ import { MenuButton } from "./components";
 import { formatCount, formatDate, timelineOf } from "./data";
 import { exportChartPng } from "./exportPng";
 import { Overview } from "./OverviewCard";
+import { ChangeChart } from "./ChangeChart";
+import { RepositoryComparison } from "./RepositoryComparison";
+import { playbackNext, playbackStart, reconcileSnapshot } from "./playback";
+import "./dashboard-integration.css";
 import {
   COMPARE_PERIODS,
   compareIndexFor,
@@ -76,6 +92,9 @@ interface DashboardProps {
   onThemePreference: (next: ThemePreference) => void;
   alert: string | null;
   contributorAliases?: readonly ContributorAliases[];
+  capabilities?: DashboardCapabilities;
+  repositories?: readonly RepositoryReport[];
+  selection?: HistorySelection;
 }
 
 const THEME_CHOICES: readonly { preference: ThemePreference; label: string }[] =
@@ -86,6 +105,54 @@ const THEME_CHOICES: readonly { preference: ThemePreference; label: string }[] =
   ];
 
 export function Dashboard(props: DashboardProps) {
+  const [repositoryId, setRepositoryId] = createSignal<string | null>(null);
+  const active = createMemo(
+    () =>
+      props.repositories?.find((repo) => repo.id === repositoryId()) ??
+      props.repositories?.[0],
+  );
+  return (
+    <>
+      <Show when={(props.repositories?.length ?? 0) > 1}>
+        <div class="shell repository-picker">
+          <label for="repository-select">Repository</label>
+          <select
+            id="repository-select"
+            value={active()?.id}
+            onChange={(event) => setRepositoryId(event.currentTarget.value)}
+          >
+            <For each={props.repositories}>
+              {(repo) => <option value={repo.id}>{repo.label}</option>}
+            </For>
+          </select>
+        </div>
+      </Show>
+      <Show
+        when={active()?.id}
+        keyed
+        fallback={<DashboardContent {...props} />}
+      >
+        {(id) => (
+          <DashboardContent
+            {...props}
+            data={active()!.data}
+            repository={active()!.label}
+            revision={active()!.selection.ref}
+            capabilities={active()!.capabilities}
+            selection={active()!.selection}
+            contributorAliases={
+              id === props.repositories?.[0]?.id
+                ? props.contributorAliases
+                : undefined
+            }
+          />
+        )}
+      </Show>
+    </>
+  );
+}
+
+function DashboardContent(props: DashboardProps) {
   const contributorColors = createMemo(() =>
     createContributorColorScale(
       props.data.authors.labels,
@@ -97,38 +164,107 @@ export function Dashboard(props: DashboardProps) {
   const times = createMemo(() => snapshotTimes(stamps()));
   const last = () => stamps().length - 1;
 
-  const [selectedCursor, setSelectedCursor] = createSignal<number | "latest">(
+  const [selectedCursor, setSelectedCursor] = createSignal<string | "latest">(
     "latest",
   );
   const [period, setPeriod] = createSignal<ComparePeriod | null>(
     DEFAULT_COMPARE_PERIOD,
   );
-  const [compareCursor, setCompareCursor] = createSignal(0);
+  const [compareCursor, setCompareCursor] = createSignal<string | null>(null);
   const [mode, setMode] = createSignal<SeriesKey>("cohorts");
   const [exportStatus, setExportStatus] = createSignal("");
+  const [playing, setPlaying] = createSignal(false);
+  const [speed, setSpeed] = createSignal(1);
+  const [view, setView] = createSignal("overview");
+  const available = <T,>(
+    capability:
+      | { readonly status: "available"; readonly data: T }
+      | { readonly status: "unavailable"; readonly reason: string }
+      | undefined,
+  ): T | undefined =>
+    capability?.status === "available" ? capability.data : undefined;
+  const cutoff = () => (times()[selected()] ?? 0) / 1000;
 
   const selected = createMemo(() => {
-    const cursor = selectedCursor();
-    return cursor === "latest" ? last() : Math.min(cursor, last());
+    return reconcileSnapshot(selectedCursor(), stamps()).index;
   });
   const compare = createMemo(() => {
     const chosen = period();
     const index =
       chosen === null
-        ? compareCursor()
+        ? stamps().indexOf(compareCursor() ?? "")
         : compareIndexFor(times(), selected(), chosen);
     return Math.max(0, Math.min(index, selected()));
   });
 
   function select(index: number) {
+    setPlaying(false);
+    moveTo(index);
+  }
+
+  function moveTo(index: number) {
     const next = Math.max(0, Math.min(index, last()));
-    if (period() === null && compareCursor() > next) setCompareCursor(next);
-    setSelectedCursor(next === last() ? "latest" : next);
+    if (period() === null && compare() > next)
+      setCompareCursor(stamps()[next] ?? null);
+    setSelectedCursor(
+      next === last() ? "latest" : (stamps()[next] ?? "latest"),
+    );
   }
 
   function chooseCompare(index: number) {
+    setPlaying(false);
     setPeriod(null);
-    setCompareCursor(Math.max(0, Math.min(index, selected())));
+    setCompareCursor(
+      stamps()[Math.max(0, Math.min(index, selected()))] ?? null,
+    );
+  }
+
+  createEffect(stamps, (current) => {
+    const cursor = selectedCursor();
+    if (reconcileSnapshot(cursor, current).removed) {
+      setSelectedCursor("latest");
+      setPlaying(false);
+    }
+    const comparison = compareCursor();
+    if (
+      period() === null &&
+      (comparison === null || !current.includes(comparison))
+    ) {
+      setPeriod(DEFAULT_COMPARE_PERIOD);
+      setCompareCursor(null);
+      setPlaying(false);
+    }
+  });
+
+  createEffect(
+    () => [playing(), speed()] as const,
+    ([running, rate]) => {
+      if (!running) return;
+      const timer = setInterval(() => {
+        const next = playbackNext(selected(), last());
+        moveTo(next.index);
+        if (next.finished) setPlaying(false);
+      }, 1000 / rate);
+      return () => clearInterval(timer);
+    },
+  );
+  onSettled(() => {
+    const visibility = () => {
+      if (document.hidden) setPlaying(false);
+    };
+    document.addEventListener("visibilitychange", visibility);
+    return () => document.removeEventListener("visibilitychange", visibility);
+  });
+
+  function togglePlayback() {
+    if (playing()) {
+      setPlaying(false);
+      return;
+    }
+    const start = playbackStart(selected(), last());
+    if (start === null || document.hidden) return;
+    moveTo(start);
+    setPlaying(true);
   }
 
   const compareDate = () => formatDate(stamps()[compare()]);
@@ -198,6 +334,33 @@ export function Dashboard(props: DashboardProps) {
               {range()}
             </Show>
           </p>
+          <Show
+            when={
+              props.selection &&
+              (!props.selection.allFiles ||
+                props.selection.include.length > 0 ||
+                props.selection.exclude.length > 0 ||
+                props.selection.shallow === true)
+            }
+          >
+            <p class="selection-note">
+              <Show when={!props.selection!.allFiles}>
+                Line counts cover recognized source files only.{" "}
+              </Show>
+              <Show
+                when={
+                  props.selection!.include.length > 0 ||
+                  props.selection!.exclude.length > 0
+                }
+              >
+                Path filters limit the analyzed files.{" "}
+              </Show>
+              <Show when={props.selection!.shallow === true}>
+                This repository has shallow history; earlier commits are
+                unavailable.
+              </Show>
+            </p>
+          </Show>
         </div>
         <div class="dash-actions">
           <Show when={stamps().length > 0}>
@@ -208,7 +371,10 @@ export function Dashboard(props: DashboardProps) {
               items={COMPARE_PERIODS.map((choice) => ({
                 label: `Compare with ${choice.label}`,
                 selected: period()?.key === choice.key,
-                onSelect: () => setPeriod(choice),
+                onSelect: () => {
+                  setPlaying(false);
+                  setPeriod(choice);
+                },
               }))}
             />
             <MenuButton
@@ -217,11 +383,11 @@ export function Dashboard(props: DashboardProps) {
               label="Export"
               items={[
                 {
-                  label: "Lines of code chart (PNG)",
+                  label: "Full-history grouped lines chart (PNG)",
                   onSelect: () => void exportPng(mode()),
                 },
                 {
-                  label: "Survival chart (PNG)",
+                  label: "Full-history survival chart (PNG)",
                   onSelect: () => void exportPng("survival"),
                 },
               ]}
@@ -243,8 +409,32 @@ export function Dashboard(props: DashboardProps) {
         {exportStatus()}
       </p>
 
+      <nav class="dashboard-views" aria-label="Dashboard views">
+        <For
+          each={[
+            { id: "overview", label: "Overview" },
+            { id: "growth", label: "Growth & turnover" },
+            ...((props.repositories?.length ?? 0) > 1
+              ? [{ id: "repositories", label: "Compare repositories" }]
+              : []),
+          ]}
+        >
+          {(item) => (
+            <button
+              type="button"
+              aria-pressed={view() === item.id ? "true" : "false"}
+              onClick={() => {
+                setPlaying(false);
+                setView(item.id);
+              }}
+            >
+              {item.label}
+            </button>
+          )}
+        </For>
+      </nav>
       <Show
-        when={stamps().length > 0}
+        when={stamps().length > 0 || view() === "repositories"}
         fallback={
           <p class="card-empty">
             This report has no snapshots. Analyze a repository with at least one
@@ -252,39 +442,116 @@ export function Dashboard(props: DashboardProps) {
           </p>
         }
       >
-        <Overview
-          data={props.data}
-          theme={props.theme}
-          contributorColors={contributorColors()}
-          stamps={stamps()}
-          times={times()}
-          selected={selected()}
-          compare={compare()}
-          compareDate={compareDate()}
-          mode={mode()}
-          onMode={setMode}
-          onSelect={select}
-          onCompare={chooseCompare}
-        />
+        <Show when={stamps().length > 0 && view() !== "repositories"}>
+          <section class="playback" aria-label="Snapshot playback">
+            <div class="playback-buttons">
+              <button
+                type="button"
+                onClick={() => select(selected() - 1)}
+                disabled={selected() <= 0}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                onClick={togglePlayback}
+                disabled={last() < 1}
+              >
+                {playing() ? "Pause" : "Play"}
+              </button>
+              <button
+                type="button"
+                onClick={() => select(selected() + 1)}
+                disabled={selected() >= last()}
+              >
+                Next
+              </button>
+              <label>
+                Speed{" "}
+                <select
+                  value={speed()}
+                  onChange={(event) =>
+                    setSpeed(Number(event.currentTarget.value))
+                  }
+                >
+                  <option value="0.5">0.5×</option>
+                  <option value="1">1×</option>
+                  <option value="2">2×</option>
+                  <option value="4">4×</option>
+                </select>
+              </label>
+            </div>
+            <label class="playback-scrub">
+              Snapshot{" "}
+              <input
+                type="range"
+                min="0"
+                max={Math.max(0, last())}
+                value={selected()}
+                disabled={last() < 1}
+                aria-valuetext={formatDate(stamps()[selected()])}
+                onInput={(event) => select(Number(event.currentTarget.value))}
+              />{" "}
+              <span>{formatDate(stamps()[selected()])}</span>
+            </label>
+            <p>
+              Charts keep the full-history scale. Code half-life uses the full
+              history.
+            </p>
+          </section>
+        </Show>
+        <Show when={view() === "overview"}>
+          <Overview
+            data={props.data}
+            capabilities={props.capabilities}
+            theme={props.theme}
+            contributorColors={contributorColors()}
+            stamps={stamps()}
+            times={times()}
+            selected={selected()}
+            compare={compare()}
+            compareDate={compareDate()}
+            mode={mode()}
+            onMode={setMode}
+            onSelect={select}
+            onCompare={chooseCompare}
+          />
 
-        <div class="breakdowns">
-          <For each={BREAKDOWN_CARDS}>
-            {(card) => (
-              <BreakdownCard
-                id={card.id}
-                name={card.name}
-                tabs={card.tabs}
-                data={props.data}
-                theme={props.theme}
-                contributorColors={contributorColors()}
-                selected={selected()}
-                compare={compare()}
-                latest={selected() === last()}
-                compareDate={compareDate()}
-              />
-            )}
-          </For>
-        </div>
+          <div class="breakdowns">
+            <For each={BREAKDOWN_CARDS}>
+              {(card) => (
+                <BreakdownCard
+                  id={card.id}
+                  name={card.name}
+                  tabs={card.tabs}
+                  data={props.data}
+                  theme={props.theme}
+                  contributorColors={contributorColors()}
+                  selected={selected()}
+                  compare={compare()}
+                  latest={selected() === last()}
+                  compareDate={compareDate()}
+                />
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={view() === "growth"}>
+          <section class="card integration-panel">
+            <ChangeChart
+              data={props.data}
+              monthly={available(props.capabilities?.monthlyChanges)}
+              theme={props.theme}
+              cutoff={cutoff()}
+            />
+          </section>
+        </Show>
+        <Show when={view() === "repositories" && props.repositories}>
+          <RepositoryComparison
+            repositories={props.repositories!}
+            theme={props.theme}
+          />
+        </Show>
       </Show>
 
       <footer class="report-footer">
