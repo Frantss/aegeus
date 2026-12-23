@@ -1,15 +1,16 @@
 import { createSignal, onCleanup } from "solid-js";
 
 const command = "npx aegeus@next serve .";
-const tabs = ["Command", "Agent prompt", "Skill"];
+const tabs = ["Command", "Agent prompt"];
+const prompt = "Analyze this repo using";
+const skill = "/SKILL.md";
 
 export function QuickStart() {
   const [active, setActive] = createSignal(0);
   const [copied, setCopied] = createSignal(false);
   const text = () => {
     if (active() === 0) return command;
-    const url = new URL("/SKILL.md", location.href).href;
-    return active() === 1 ? `Analyze this repo using ${url}` : url;
+    return `${prompt} [Aegeus](${new URL(skill, location.href)})`;
   };
   const [manual, setManual] = createSignal("");
   let field!: HTMLInputElement;
@@ -93,16 +94,14 @@ export function QuickStart() {
           <span aria-hidden="true" hidden={active() !== 0}>
             $
           </span>
-          <code hidden={active() === 2}>{text()}</code>
-          <a href="/SKILL.md" hidden={active() !== 2}>
-            {active() === 2 ? text() : ""}
-          </a>
+          <code hidden={active() !== 0}>{command}</code>
+          <span class="prompt" hidden={active() !== 1}>
+            {prompt} <a href={skill}>Aegeus</a>
+          </span>
           <button
             type="button"
             aria-label={
-              ["Copy run command", "Copy agent prompt", "Copy skill URL"][
-                active()
-              ]
+              active() === 0 ? "Copy run command" : "Copy agent prompt"
             }
             onClick={copy}
           >

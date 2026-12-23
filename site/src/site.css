@@ -192,21 +192,23 @@ section a {
 .command:focus-within {
   border-color: var(--teal);
 }
-.command code,
-.command a {
+.command code {
   color: var(--paper);
-  font:
-    clamp(12px, 1vw, 14px)/1.35 Menlo,
-    monospace;
-  overflow-wrap: anywhere;
-  margin: 0;
+  font-size: clamp(13px, 1.22vw, 18px);
   user-select: all;
 }
-.command a[hidden] {
-  display: none;
+.prompt {
+  color: var(--paper);
+  font:
+    400 clamp(14px, 1.15vw, 17px)/1.35 "Helvetica Neue",
+    Arial,
+    sans-serif;
 }
-.command span:not([hidden]) + code {
-  font-size: clamp(13px, 1.22vw, 18px);
+.prompt a {
+  color: var(--teal);
+  display: inline;
+  padding-block: 12px;
+  text-underline-offset: 3px;
 }
 .command button {
   margin-left: auto;
