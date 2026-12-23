@@ -126,6 +126,22 @@ export function renderChart(
 }
 
 /** The plot box `renderChart` uses for the same arguments. */
+/**
+ * The value at the top of a stacked chart's y axis, so an overlay can place a
+ * point on the plotted data. Null when the chart has nothing to plot.
+ */
+export function chartValueMax(
+  data: Datasets,
+  key: keyof Datasets,
+  options: ChartOptions = {},
+): number | null {
+  if (key === "survival") return 100;
+  const chart = prepare(data, key, options);
+  if (chart.source === undefined || chart.source.ts.length === 0) return null;
+  const { maximum, yMax } = stackedScale(chart);
+  return maximum > 0 ? yMax : null;
+}
+
 export function chartPlotArea(
   data: Datasets,
   key: keyof Datasets,
@@ -205,11 +221,10 @@ function prepare(
   };
 }
 
-function renderStacked(chart: Prepared): string | null {
+/** The stacked chart's sampled columns and scales, shared by the renderer and overlays. */
+function stackedScale(chart: Prepared) {
   const { layout, series, normalized } = chart;
   const timestamps = chart.source!.ts;
-  if (timestamps.length === 0) return null;
-
   const plotWidth = layout.plotRight - layout.plotLeft;
   const plotHeight = layout.plotBottom - layout.plotTop;
   const maxPoints = clamp(Math.round(plotWidth * 2), 240, 4000);
@@ -246,12 +261,44 @@ function renderStacked(chart: Prepared): string | null {
   const maximum = normalized
     ? 100
     : columns.reduce((top, column) => Math.max(top, column.total), 0);
-  if (!(maximum > 0)) return null;
 
   const ticks = normalized ? [0, 25, 50, 75, 100] : niceTicks(maximum, 4);
   const yMax = ticks[ticks.length - 1]!;
   const yAt = (value: number): number =>
     layout.plotBottom - (value / yMax) * plotHeight;
+  return {
+    plotWidth,
+    times,
+    timed,
+    timeMin,
+    timeMax,
+    sampled,
+    columns,
+    ticks,
+    yMax,
+    yAt,
+    maximum,
+  };
+}
+
+function renderStacked(chart: Prepared): string | null {
+  const { series, normalized } = chart;
+  const timestamps = chart.source!.ts;
+  if (timestamps.length === 0) return null;
+
+  const {
+    plotWidth,
+    times,
+    timed,
+    timeMin,
+    timeMax,
+    sampled,
+    columns,
+    ticks,
+    yAt,
+    maximum,
+  } = stackedScale(chart);
+  if (!(maximum > 0)) return null;
 
   const body: string[] = [
     background(chart),
