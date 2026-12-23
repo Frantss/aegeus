@@ -2,10 +2,12 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { ContributorColorScale } from "../charts/contributor-colors";
 import type {
+  DashboardOwnership,
   DashboardSignals,
   DashboardWindowCounts,
 } from "../insights/dashboard-types";
 import { formatCount } from "./data";
+import { ownershipMatching } from "./signal-queries";
 import "./signals.css";
 
 type Group = "files" | "modules" | "directories";
@@ -21,8 +23,8 @@ export function Signals(props: {
   signals?: DashboardSignals;
   contributorColors?: ContributorColorScale;
 }) {
-  const [minimum, setMinimum] = createSignal(100);
-  const [ownershipLimit, setOwnershipLimit] = createSignal(8);
+  const [minimum, setMinimum] = createSignal(0);
+  const [ownershipQuery, setOwnershipQuery] = createSignal("");
   const [group, setGroup] = createSignal<Group>("files");
   const [sort, setSort] = createSignal<Sort>("active");
   const [generated, setGenerated] = createSignal(false);
@@ -32,12 +34,11 @@ export function Signals(props: {
   const [relatedLimit, setRelatedLimit] = createSignal(10);
 
   const ownership = createMemo(() =>
-    [...(props.signals?.ownership ?? [])]
-      .filter((row) => row.totalLines >= minimum())
-      .sort(
-        (a, b) =>
-          (b.contributors[0]?.lines ?? 0) - (a.contributors[0]?.lines ?? 0),
-      ),
+    ownershipMatching(
+      props.signals?.ownership ?? [],
+      minimum(),
+      ownershipQuery(),
+    ),
   );
   const counts = (row: {
     all: DashboardWindowCounts;
@@ -143,117 +144,49 @@ export function Signals(props: {
                       setMinimum(
                         Math.max(0, Number(e.currentTarget.value) || 0),
                       );
-                      setOwnershipLimit(8);
                     }}
                   />
                 </label>
+                <label class="signals-control signals-search">
+                  Search modules
+                  <input
+                    type="search"
+                    value={ownershipQuery()}
+                    onInput={(e) => setOwnershipQuery(e.currentTarget.value)}
+                  />
+                </label>
                 <p class="signals-note">
-                  {formatCount(ownership().length)} modules. Each bar represents
-                  100% of attributed lines.
+                  {formatCount(ownership().length)} modules. Bars show each
+                  contributor's share of attributed lines.
                 </p>
-                <For
-                  each={ownership().slice(0, ownershipLimit())}
-                  fallback={
-                    <p>
-                      No modules meet this minimum. Lower the line threshold.
-                    </p>
-                  }
+                <div
+                  class="signals-ownership-list"
+                  role="region"
+                  aria-label="Matching ownership modules"
+                  tabindex="0"
                 >
-                  {(row) => (
-                    <div class="signals-row">
-                      <div class="signals-row-head">
-                        <strong>{row.module.name}</strong>
-                        <span>
-                          {formatCount(row.totalLines)} lines · top{" "}
-                          {percentage(
-                            row.contributors[0]?.lines ?? 0,
-                            row.totalLines,
-                          )}
-                        </span>
-                      </div>
-                      <div
-                        class="signals-stack"
-                        role="img"
-                        aria-label={
-                          row.contributors
-                            .map(
-                              (contributor) =>
-                                `${contributor.name}: ${percentage(contributor.lines, row.totalLines)}`,
-                            )
-                            .join(", ") || "No attributed lines"
-                        }
-                      >
-                        <For each={row.contributors}>
-                          {(contributor) => (
-                            <span
-                              class="signals-segment"
-                              style={{
-                                width: `${row.totalLines > 0 ? (contributor.lines / row.totalLines) * 100 : 0}%`,
-                                background:
-                                  props.contributorColors?.(contributor.name) ??
-                                  "var(--muted)",
-                              }}
-                            />
-                          )}
-                        </For>
-                      </div>
-                      <details>
-                        <summary>
-                          Contributor details · {row.contributors.length}
-                        </summary>
-                        <ul class="signals-people">
-                          <For each={row.contributors}>
-                            {(contributor) => (
-                              <li>
-                                <span>
-                                  <i
-                                    aria-hidden="true"
-                                    class="signals-swatch signals-segment"
-                                    style={{
-                                      background:
-                                        props.contributorColors?.(
-                                          contributor.name,
-                                        ) ?? "var(--muted)",
-                                    }}
-                                  />
-                                  {contributor.name} ·{" "}
-                                  {percentage(
-                                    contributor.lines,
-                                    row.totalLines,
-                                  )}{" "}
-                                  ({formatCount(contributor.lines)} lines)
-                                  {contributor.unknown ? " · unknown" : ""}
-                                </span>
-                                <span>
-                                  Latest module touch:{" "}
-                                  {date(contributor.latestModuleTouch)}
-                                </span>
-                              </li>
-                            )}
-                          </For>
-                        </ul>
-                      </details>
-                      <Show when={row.missingFiles.length > 0}>
-                        <p class="signals-note">
-                          Ownership is incomplete for{" "}
-                          {formatCount(row.missingFiles.length)} files.
-                        </p>
-                      </Show>
-                    </div>
-                  )}
-                </For>
-                <Show when={ownership().length > ownershipLimit()}>
-                  <button
-                    type="button"
-                    onClick={() => setOwnershipLimit(ownershipLimit() + 8)}
+                  <For
+                    each={ownership()}
+                    fallback={
+                      <p>
+                        No modules match. Change the search or lower the line
+                        threshold.
+                      </p>
+                    }
                   >
-                    Show more modules ({ownership().length - ownershipLimit()}{" "}
-                    remaining)
-                  </button>
-                </Show>
+                    {(row) => (
+                      <OwnershipRow
+                        row={row}
+                        contributorColors={props.contributorColors}
+                      />
+                    )}
+                  </For>
+                </div>
                 <p class="signals-note">
-                  Colors identify contributors across modules. Latest touch
-                  includes first-parent changes.
+                  {props.contributorColors
+                    ? "Colors identify contributors across modules. "
+                    : "Contributor colors are unavailable. "}
+                  Latest touch includes first-parent changes.
                 </p>
               </section>
               <section class="signals-panel" aria-labelledby="activity-title">
@@ -330,12 +263,14 @@ export function Signals(props: {
                         </span>
                       </div>
                       <Bar
+                        subject={row.name}
                         label="Prior"
                         value={counts(row).prior}
                         max={activityMax()}
                         prior
                       />
                       <Bar
+                        subject={row.name}
                         label="Recent"
                         value={counts(row).recent}
                         max={activityMax()}
@@ -482,25 +417,136 @@ export function Signals(props: {
   );
 }
 
+function OwnershipRow(props: {
+  row: DashboardOwnership;
+  contributorColors?: ContributorColorScale;
+}) {
+  const [active, setActive] = createSignal<number | null>(null);
+  const label = (index: number) => {
+    const contributor = props.row.contributors[index];
+    return contributor
+      ? `${contributor.name}: ${formatCount(contributor.lines)} lines, ${percentage(contributor.lines, props.row.totalLines)} of ${formatCount(props.row.totalLines)} attributed lines`
+      : "";
+  };
+  return (
+    <div class="signals-row">
+      <div class="signals-row-head">
+        <strong>{props.row.module.name}</strong>
+        <span>
+          {formatCount(props.row.totalLines)} lines · top{" "}
+          {percentage(
+            props.row.contributors[0]?.lines ?? 0,
+            props.row.totalLines,
+          )}
+        </span>
+      </div>
+      <div
+        class="signals-stack"
+        aria-label={`Contributors to ${props.row.module.name}`}
+      >
+        <For each={props.row.contributors}>
+          {(contributor, index) => (
+            <button
+              type="button"
+              class="signals-segment"
+              aria-label={label(index())}
+              style={{
+                width: `${props.row.totalLines > 0 ? (contributor.lines / props.row.totalLines) * 100 : 0}%`,
+                background:
+                  props.contributorColors?.(contributor.name) ?? "var(--muted)",
+              }}
+              onMouseEnter={() => setActive(index())}
+              onFocus={() => setActive(index())}
+              onClick={() => setActive(index())}
+            />
+          )}
+        </For>
+      </div>
+      <Show when={active() !== null}>
+        <p class="signals-readout" role="status">
+          {label(active()!)}
+        </p>
+      </Show>
+      <details>
+        <summary>Contributor details · {props.row.contributors.length}</summary>
+        <ul class="signals-people">
+          <For each={props.row.contributors}>
+            {(contributor, index) => (
+              <li>
+                <button
+                  type="button"
+                  class="signals-person"
+                  onMouseEnter={() => setActive(index())}
+                  onFocus={() => setActive(index())}
+                  onClick={() => setActive(index())}
+                >
+                  <i
+                    aria-hidden="true"
+                    class="signals-swatch signals-segment"
+                    style={{
+                      background:
+                        props.contributorColors?.(contributor.name) ??
+                        "var(--muted)",
+                    }}
+                  />
+                  {contributor.name} ·{" "}
+                  {percentage(contributor.lines, props.row.totalLines)} (
+                  {formatCount(contributor.lines)} lines)
+                  {contributor.unknown ? " · unknown" : ""}
+                </button>
+                <span>
+                  Latest module touch: {date(contributor.latestModuleTouch)}
+                </span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </details>
+      <Show when={props.row.missingFiles.length > 0}>
+        <p class="signals-note">
+          Ownership is incomplete for{" "}
+          {formatCount(props.row.missingFiles.length)} files.
+        </p>
+      </Show>
+    </div>
+  );
+}
+
 function Bar(props: {
+  subject?: string;
   label: string;
   value: number;
   max: number;
   prior?: boolean;
   percent?: boolean;
 }) {
+  const [active, setActive] = createSignal(false);
+  const description = () =>
+    `${props.subject ? `${props.subject}: ` : ""}${props.label}, ${formatCount(props.value)} commits`;
   return (
     <div class="signals-bar">
       <span>{props.label}</span>
-      <div class="signals-track" aria-hidden="true">
+      <button
+        type="button"
+        class="signals-track"
+        aria-label={description()}
+        onMouseEnter={() => setActive(true)}
+        onFocus={() => setActive(true)}
+        onClick={() => setActive(true)}
+      >
         <div
           class={props.prior ? "signals-fill is-prior" : "signals-fill"}
           style={{ width: percentage(props.value, props.max) }}
         />
-      </div>
+      </button>
       <span>
         {props.percent ? percentage(props.value, props.max) : props.value}
       </span>
+      <Show when={active()}>
+        <span class="signals-readout" role="status">
+          {description()}
+        </span>
+      </Show>
     </div>
   );
 }
