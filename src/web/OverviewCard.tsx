@@ -63,6 +63,8 @@ interface OverviewProps {
   stamps: readonly string[];
   times: readonly (number | null)[];
   selected: number;
+  /** Where the selected snapshot or the moving playhead sits on the time axis, 0 to 1. */
+  position: number;
   compare: number;
   compareDate: string;
   mode: SeriesKey;
@@ -246,6 +248,7 @@ export function Overview(props: OverviewProps) {
       stamps={props.stamps}
       times={props.times}
       selected={props.selected}
+      position={props.position}
       compare={props.compare}
       onSelect={props.onSelect}
       onCompare={props.onCompare}
@@ -396,6 +399,7 @@ export function Overview(props: OverviewProps) {
                   data={props.data}
                   theme={props.theme}
                   selected={props.selected}
+                  position={props.position}
                 />
               </Match>
               <Match when={linesView() === "milestones"}>
@@ -404,6 +408,7 @@ export function Overview(props: OverviewProps) {
                   theme={props.theme}
                   releases={releases()}
                   selected={props.selected}
+                  position={props.position}
                   onSelect={props.onSelect}
                 />
               </Match>

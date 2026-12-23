@@ -24,6 +24,8 @@ export function LanguageComparison(props: {
   data: Datasets;
   theme: ThemeName;
   selected: number;
+  /** Where the selected snapshot or the moving playhead sits, 0 to 1 on the time axis. */
+  position?: number;
 }) {
   const [width, measure] = useElementWidth(880);
   const plotRight = () => Math.max(100, width() - 16);
@@ -82,7 +84,7 @@ export function LanguageComparison(props: {
   const color = (i: number) => getTheme(props.theme).chart.categorical[i]!;
   const last = () => props.data.exts.ts.length - 1;
   const xAt = (fraction: number) => 50 + fraction * (plotRight() - 50);
-  const playheadX = () => xAt(timeFraction(times(), index()));
+  const playheadX = () => xAt(props.position ?? timeFraction(times(), index()));
   const hover = useChartHover<number>({
     pick: (x) =>
       last() < 0

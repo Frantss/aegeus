@@ -37,6 +37,8 @@ interface Props {
   theme: ThemeName;
   releases: readonly Release[] | undefined;
   selected?: number;
+  /** Where the selected snapshot or the moving playhead sits, 0 to 1 on the time axis. */
+  position?: number;
   onSelect: (index: number) => void;
 }
 
@@ -128,8 +130,8 @@ export function MilestoneOverlay(props: Props) {
   const selectedMarkers = createMemo(() =>
     selected().flatMap((id) => markers().filter((marker) => marker.id === id)),
   );
-  const selectedFraction = createMemo(() =>
-    selectedSnapshotFraction(times(), props.selected),
+  const selectedFraction = createMemo(
+    () => props.position ?? selectedSnapshotFraction(times(), props.selected),
   );
   const valueMax = createMemo(() =>
     chartValueMax(chartData(), "authors", options()),
