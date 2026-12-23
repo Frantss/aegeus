@@ -121,6 +121,20 @@ const theme = option(
   ),
   { description: "Color theme", defaultDescription: DEFAULT_THEME_PREFERENCE },
 );
+const dashboardOptions = {
+  compareRepo: option(v.array(v.pipe(v.string(), v.minLength(1))), {
+    multiple: true,
+    description:
+      "Compare another repository at HEAD (repeatable; HTML and serve only)",
+  }),
+  churn: flag({ description: "Collect monthly changes (HTML and serve only)" }),
+  categorySurvival: flag({
+    description: "Collect category survival (HTML and serve only)",
+  }),
+  extended: flag({
+    description: "Collect churn and category survival (HTML and serve only)",
+  }),
+};
 const inspectBase = {
   path,
   limit: option(v.optional(integer(1)), {
@@ -157,6 +171,7 @@ export const cli = command({
   serve: command({
     ...meta({ description: "Serve an interactive dashboard" }),
     ...history,
+    ...dashboardOptions,
     theme,
     port: option(v.optional(integer(1, 65535, "port"), String(DEFAULT_PORT)), {
       description: "Port to listen on",
@@ -176,6 +191,7 @@ export const cli = command({
   report: command({
     ...meta({ description: "Write an HTML report or PNG charts" }),
     ...history,
+    ...dashboardOptions,
     theme,
     output: option(v.optional(v.string()), {
       alias: "o",

@@ -74,6 +74,10 @@ const serve = (
 ): Command<"serve"> => ({
   command: "serve",
   ...history,
+  compareRepo: [],
+  churn: false,
+  categorySurvival: false,
+  extended: false,
   theme: "system",
   port: 7272,
   open: true,
@@ -86,6 +90,10 @@ const report = (
 ): Command<"report"> => ({
   command: "report",
   ...history,
+  compareRepo: [],
+  churn: false,
+  categorySurvival: false,
+  extended: false,
   theme: "system",
   output: undefined,
   format: undefined,
@@ -567,4 +575,28 @@ test("rejects invalid themes and themes on other commands", async () => {
   expect(await codesOf(["inspect", "hotspots", "--theme", "dark"])).toContain(
     "unknown-option",
   );
+});
+
+test("parses repeatable dashboard collection options", async () => {
+  expect(
+    await parsed([
+      "report",
+      "--compare-repo",
+      "one",
+      "--compare-repo",
+      "two",
+      "--churn",
+      "--category-survival",
+    ]),
+  ).toStrictEqual(
+    report({
+      compareRepo: ["one", "two"],
+      churn: true,
+      categorySurvival: true,
+    }),
+  );
+  expect(await parsed(["serve", "--extended"])).toStrictEqual(
+    serve({ extended: true }),
+  );
+  expect((await safeParse(cli, ["analyze", "--churn"])).success).toBe(false);
 });

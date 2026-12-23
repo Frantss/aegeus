@@ -167,3 +167,196 @@ test("round trips contributor aliases without signals", () => {
   expect(parsed.ok && parsed.payload.contributorAliases).toEqual(aliases);
   expect(html).not.toContain("signalsUnavailable");
 });
+
+test("transports optional capabilities and comparison repositories", () => {
+  const capabilities = { releases: { status: "available" as const, data: [] } };
+  const repositories = [
+    {
+      id: "primary",
+      label: "repo",
+      selection: {
+        ref: "HEAD",
+        intervalSeconds: 604800,
+        include: [],
+        exclude: [],
+        allFiles: false,
+        ignoreWhitespace: false,
+        shallow: null,
+      },
+      data: fixture,
+      capabilities,
+    },
+  ];
+  const html = renderHtml(fixture, "repo", "HEAD", "system", undefined, {
+    capabilities,
+    repositories,
+  });
+  const result = parseBootPayload(capture(DATA_SCRIPT, html, "embedded data"));
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.payload.capabilities).toEqual(capabilities);
+    expect(result.payload.repositories).toEqual(repositories);
+  }
+});
+
+test("drops malformed optional capability and duplicate repository IDs", () => {
+  const selection = {
+    ref: "HEAD",
+    intervalSeconds: 1,
+    include: [],
+    exclude: [],
+    allFiles: false,
+    ignoreWhitespace: false,
+    shallow: null,
+  };
+  const repository = { id: "same", label: "repo", selection, data: fixture };
+  const result = parseBootPayload(
+    JSON.stringify({
+      data: fixture,
+      capabilities: { releases: { status: "available", data: "invalid" } },
+      repositories: [repository, repository],
+    }),
+  );
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.payload.capabilities?.releases).toEqual({
+      status: "unavailable",
+      reason: "Invalid capability data",
+    });
+    expect(result.payload.repositories).toBeUndefined();
+  }
+});
+
+test("isolates invalid dates, ordering and policy values in each capability", () => {
+  const activity = {
+    observationStartUtc: "2024-01-01T00:00:00Z",
+    observationEndUtc: "2024-03-01T00:00:00Z",
+    policy: {
+      traversal: "reachable",
+      merges: "exclude",
+      identity: "author",
+      bots: "exclude",
+      botRule: "rule",
+      excludedAfterAnchor: -1,
+    },
+    contributors: [],
+  };
+  const monthlyChanges = {
+    months: [
+      { monthUtc: "2024-02", addedLines: 1, deletedLines: 0 },
+      { monthUtc: "2024-01", addedLines: 1, deletedLines: 0 },
+    ],
+    renamePolicy: "rule",
+    binaryPolicy: "rule",
+  };
+  const releases = [
+    {
+      name: "v1",
+      commit: "id",
+      commitTimeUtc: "2024-02-30T00:00:00Z",
+      tagTimeUtc: null,
+    },
+  ];
+  const payload = {
+    data: fixture,
+    capabilities: {
+      activity: { status: "available", data: activity },
+      monthlyChanges: { status: "available", data: monthlyChanges },
+      releases: { status: "available", data: releases },
+      categoryOrigins: { status: "available", data: [] },
+    },
+  };
+  const result = parseBootPayload(JSON.stringify(payload));
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+  expect(result.payload.capabilities?.activity?.status).toBe("unavailable");
+  expect(result.payload.capabilities?.monthlyChanges?.status).toBe(
+    "unavailable",
+  );
+  expect(result.payload.capabilities?.releases?.status).toBe("unavailable");
+  expect(result.payload.capabilities?.categoryOrigins?.status).toBe(
+    "available",
+  );
+  const badDay = structuredClone(payload);
+  badDay.capabilities.activity.data.policy.excludedAfterAnchor = 0;
+  badDay.capabilities.activity.data.contributors = [
+    { id: "a", name: "A", days: [{ dayUtc: "2024-02-30", commits: 1 }] },
+  ] as never[];
+  const bad = parseBootPayload(JSON.stringify(badDay));
+  expect(bad.ok && bad.payload.capabilities?.activity?.status).toBe(
+    "unavailable",
+  );
+});
+
+test("redacts absolute paths and emails consistently from exported report data", () => {
+  const data = structuredClone(fixture);
+  data.authors.labels = ["person@example.invalid"];
+  data.authors.y = [data.authors.y[0]!];
+  const html = renderHtml(data, "/private/work/repo", "HEAD", "system", [
+    { name: "person@example.invalid", aliases: ["person@example.invalid"] },
+  ]);
+  expect(html).not.toContain("person@example.invalid");
+  expect(html).not.toContain("/private/work/repo");
+  const result = parseBootPayload(capture(DATA_SCRIPT, html, "embedded data"));
+  expect(result.ok).toBe(true);
+  if (result.ok)
+    expect(result.payload.data?.authors.labels[0]).toBe(
+      result.payload.contributorAliases?.[0]?.name,
+    );
+});
+
+test("compacts primary on the wire and reuses the validated data after parsing", async () => {
+  const { parseDashboardPayload } = await import("../src/web/data");
+  const capabilities = { releases: { status: "available" as const, data: [] } };
+  const selection = {
+    ref: "HEAD",
+    intervalSeconds: 604800,
+    include: [],
+    exclude: [],
+    allFiles: false,
+    ignoreWhitespace: false,
+    shallow: false,
+  };
+  const repositories = [
+    { id: "primary", label: "repo", selection, data: fixture, capabilities },
+    { id: "comparison-1", label: "other", selection, data: fixture },
+  ];
+  const html = renderHtml(fixture, "repo", "HEAD", "system", undefined, {
+    capabilities,
+    repositories,
+  });
+  const wire = JSON.parse(capture(DATA_SCRIPT, html, "embedded data"));
+  expect(wire.repositories[0].data).toBe("primary");
+  expect(wire.repositories[0]).not.toHaveProperty("capabilities");
+  const boot = parseBootPayload(JSON.stringify(wire));
+  expect(boot.ok).toBe(true);
+  if (boot.ok) {
+    expect(boot.payload.repositories?.[0]?.data === boot.payload.data).toBe(
+      true,
+    );
+    expect(boot.payload.repositories?.[0]?.capabilities).toBe(
+      boot.payload.capabilities,
+    );
+  }
+  const live = parseDashboardPayload(wire);
+  expect(live?.repositories?.[0]?.data).toBe(live?.data);
+  const legacy = parseDashboardPayload({
+    data: fixture,
+    capabilities,
+    repositories,
+  });
+  expect(legacy?.repositories).toHaveLength(2);
+  wire.repositories[0].selection.intervalSeconds = -1;
+  expect(parseDashboardPayload(wire)?.repositories).toBeUndefined();
+});
+
+test("sanitization shares untouched data and copies only changed branches", async () => {
+  const { sanitizeReport } = await import("../src/report/html");
+  const source = { data: fixture, labels: ["person@example.invalid", "plain"] };
+  const result = sanitizeReport(source);
+  expect(result).not.toBe(source);
+  expect(result.data).toBe(source.data);
+  expect(result.labels).not.toBe(source.labels);
+  expect(result.labels[0]).not.toContain("person@example.invalid");
+  expect(source.labels[0]).toBe("person@example.invalid");
+});

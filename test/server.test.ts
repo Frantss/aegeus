@@ -496,3 +496,88 @@ test("stops on abort signal and stops idempotently with open streams", async () 
     await events.close();
   });
 });
+
+test("live and offline payloads include comparisons and optional facts", async () => {
+  await withRepository(async (primary) => {
+    await withRepository(async (other) => {
+      await writeFile(join(primary.path, "main.ts"), "const a = 1;\n");
+      primary.commit("first", "2024-01-01T12:00:00Z");
+      await writeFile(join(other.path, "main.ts"), "const b = 1;\n");
+      other.commit("first", "2024-01-02T12:00:00Z");
+      const server = await startServer(primary.path, {
+        compareRepo: [other.path],
+        churn: true,
+        categorySurvival: true,
+        noCache: true,
+      });
+      try {
+        await waitForData(server.url, (data) => data.authors.ts.length > 0);
+        const response = await fetch(new URL("/dashboard.json", server.url));
+        const wire = await response.json();
+        expect(wire.repositories[0].data).toBe("primary");
+        const parsed = parseDashboardPayload(wire);
+        expect(parsed?.repositories?.[0]?.data).toBe(parsed?.data);
+        expect(parsed?.repositories?.map((repo) => repo.id)).toEqual([
+          "primary",
+          "comparison-1",
+        ]);
+        expect(parsed?.repositories?.[1]?.selection.ref).toBe("HEAD");
+        expect(parsed?.capabilities?.activity?.status).toBe("available");
+        expect(parsed?.capabilities?.monthlyChanges?.status).toBe("available");
+        expect(parsed?.capabilities?.categoryOrigins?.status).toBe("available");
+        const html = await (
+          await fetch(new URL("/report.html", server.url))
+        ).text();
+        expect(html).not.toContain(primary.path);
+        expect(html).not.toContain(other.path);
+        expect(bootPayload(html)).toHaveProperty("repositories");
+      } finally {
+        await server.stop();
+      }
+    });
+  });
+});
+
+test("watch refreshes releases when tags change without a new commit", async () => {
+  await withRepository(async (fixture) => {
+    await writeFile(join(fixture.path, "main.ts"), "const a = 1;\n");
+    fixture.commit("first", "2024-01-01T12:00:00Z");
+    const first = fixture.git("rev-parse", "HEAD");
+    await writeFile(join(fixture.path, "main.ts"), "const a = 2;\n");
+    fixture.commit("second", "2024-01-02T12:00:00Z");
+    const server = await startServer(fixture.path, {
+      watch: true,
+      noCache: true,
+    });
+    async function releases(expected: string | null) {
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
+        const response = await fetch(new URL("/dashboard.json", server.url));
+        if (response.ok) {
+          const payload = parseDashboardPayload(await response.json());
+          const capability = payload?.capabilities?.releases;
+          if (
+            capability?.status === "available" &&
+            (expected === null
+              ? capability.data.length === 0
+              : capability.data.some((tag) => tag.commit === expected))
+          )
+            return;
+        }
+        await Bun.sleep(50);
+      }
+      throw new Error("Timed out waiting for release update");
+    }
+    try {
+      await releases(null);
+      fixture.git("tag", "v1");
+      await releases(fixture.git("rev-parse", "HEAD"));
+      fixture.git("tag", "-f", "v1", first);
+      await releases(first);
+      fixture.git("tag", "-d", "v1");
+      await releases(null);
+    } finally {
+      await server.stop();
+    }
+  });
+});
