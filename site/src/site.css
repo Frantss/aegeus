@@ -107,11 +107,12 @@ section {
   top: calc((100svh + var(--drawing, 0px)) / 2);
   width: calc((100% - 2 * var(--margin)) * 0.36 + 4vw);
   translate: 0 -50%;
-  transition: opacity 0.18s ease-out 0.14s;
+}
+[data-pinned] section:not([inert]) > div {
+  transition: opacity 0.22s ease-out;
 }
 section[inert] > div {
   opacity: 0;
-  transition-delay: 0s;
 }
 section {
   scroll-margin-top: -40svh;
@@ -314,7 +315,7 @@ footer:before {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-pinned] section > div {
+  [data-pinned] section:not([inert]) > div {
     transition: none;
   }
   section {
