@@ -2,7 +2,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import packageJson from "../../package.json" with { type: "json" };
+import { run } from "@argix/runner";
+import { terminal } from "@argix/terminal/bun";
+import { cli } from "./definition";
 import { buildDatasets } from "../analysis/datasets";
 import { analyzeHistory, type HistoryOptions } from "../analysis/history";
 import { collectChanges, collectHistory } from "../collectors";
@@ -12,11 +14,11 @@ import { runInsight } from "../insights/run";
 import type { ChangeScope } from "../insights/scope";
 import {
   DATASET_KEYS,
-  parseCommand,
+  prepare,
+  toCommand,
   USAGE,
   UsageError,
   type AnalyzeCommand,
-  type Command,
   type DatasetKey,
   type InspectCommand,
   type ReportCommand,
@@ -35,16 +37,6 @@ import {
   resolveOptionalTip,
   throwIfAborted,
 } from "./repository";
-
-const rawVersion: unknown = Reflect.get(packageJson, "version");
-const version = typeof rawVersion === "string" ? rawVersion : "0.0.0";
-
-class InterruptedError extends Error {
-  constructor() {
-    super("Interrupted");
-    this.name = "InterruptedError";
-  }
-}
 
 type Datasets = Awaited<ReturnType<typeof buildDatasets>>;
 
@@ -333,71 +325,47 @@ async function writePngReports(
   }
 }
 
-function withInterrupt(
-  run: (signal: AbortSignal) => Promise<number>,
+async function analyze(
+  command: AnalyzeCommand,
+  signal: AbortSignal,
 ): Promise<number> {
-  const controller = new AbortController();
-  let interrupted = false;
-  const onSigint = () => {
-    if (controller.signal.aborted) {
-      process.exit(130);
-    }
-    interrupted = true;
-    controller.abort(new InterruptedError());
-  };
-  process.on("SIGINT", onSigint);
-  return run(controller.signal)
-    .catch((error: unknown) => {
-      if (interrupted || controller.signal.aborted) {
-        return 130;
-      }
-      process.stderr.write(`Error: ${errorMessage(error)}\n`);
-      return 1;
-    })
-    .finally(() => {
-      process.off("SIGINT", onSigint);
-    });
+  const analysis = await computeAnalysis(command, signal);
+  if (command.output !== undefined) {
+    await writeDatasets(command.output, analysis.datasets, signal);
+  }
+  throwIfAborted(signal);
+  if (!command.quiet) {
+    const notes =
+      command.output === undefined
+        ? []
+        : [`Exported ${DATASET_KEYS.length} files to ${command.output}`];
+    process.stdout.write(summary(analysis, notes));
+  }
+  return 0;
 }
 
-async function analyze(command: AnalyzeCommand): Promise<number> {
-  return withInterrupt(async (signal) => {
-    const analysis = await computeAnalysis(command, signal);
-    if (command.output !== undefined) {
-      await writeDatasets(command.output, analysis.datasets, signal);
-    }
-    throwIfAborted(signal);
-    if (!command.quiet) {
-      const notes =
-        command.output === undefined
-          ? []
-          : [`Exported ${DATASET_KEYS.length} files to ${command.output}`];
-      process.stdout.write(summary(analysis, notes));
-    }
-    return 0;
-  });
-}
+async function report(
+  command: ReportCommand,
+  signal: AbortSignal,
+): Promise<number> {
+  const analysis = await computeAnalysis(command, signal);
+  throwIfAborted(signal);
 
-async function report(command: ReportCommand): Promise<number> {
-  return withInterrupt(async (signal) => {
-    const analysis = await computeAnalysis(command, signal);
-    throwIfAborted(signal);
+  let note: string;
+  if (command.format === "html") {
+    await writeHtmlReport(command, analysis.datasets);
+    note = `Wrote report to ${command.output}`;
+  } else {
+    await writePngReports(command, analysis.datasets, signal);
+    note =
+      command.chart === undefined
+        ? `Wrote ${DATASET_KEYS.length} charts to ${command.output}`
+        : `Wrote chart ${command.chart} to ${command.output}`;
+  }
+  throwIfAborted(signal);
 
-    let note: string;
-    if (command.format === "html") {
-      await writeHtmlReport(command, analysis.datasets);
-      note = `Wrote report to ${command.output}`;
-    } else {
-      await writePngReports(command, analysis.datasets, signal);
-      note =
-        command.chart === undefined
-          ? `Wrote ${DATASET_KEYS.length} charts to ${command.output}`
-          : `Wrote chart ${command.chart} to ${command.output}`;
-    }
-    throwIfAborted(signal);
-
-    if (!command.quiet) process.stdout.write(summary(analysis, [note]));
-    return 0;
-  });
+  if (!command.quiet) process.stdout.write(summary(analysis, [note]));
+  return 0;
 }
 
 function scopeOf(command: InspectCommand): ChangeScope | undefined {
@@ -439,39 +407,37 @@ async function computeIntelligenceReport(
   });
 }
 
-async function inspect(command: InspectCommand): Promise<number> {
+async function inspect(
+  command: InspectCommand,
+  signal: AbortSignal,
+): Promise<number> {
   if (command.action === "hotspots" || command.action === "coupling") {
     const legacy = command as LegacyInspectCommand;
-    return withInterrupt(async (signal) => {
-      const entries = await computeInsights(legacy, signal);
-      throwIfAborted(signal);
-      if (legacy.json) {
-        process.stdout.write(`${JSON.stringify(entries, null, 2)}\n`);
-      } else {
-        let output = "";
-        for (const entry of entries)
-          output += `${entry.count}\t${entry.path}\n`;
-        process.stdout.write(output);
-      }
-      return 0;
-    });
-  }
-  return withInterrupt(async (signal) => {
-    const report = await computeIntelligenceReport(command, signal);
+    const entries = await computeInsights(legacy, signal);
     throwIfAborted(signal);
-    const limited =
-      command.limit === undefined
-        ? report
-        : { ...report, items: report.items.slice(0, command.limit) };
-    if (command.json) {
-      process.stdout.write(`${serializeJson(limited)}\n`);
+    if (legacy.json) {
+      process.stdout.write(`${JSON.stringify(entries, null, 2)}\n`);
     } else {
-      process.stdout.write(formatInspectReport(limited));
-      if (!command.quiet)
-        process.stderr.write(formatInsightCoverage(report, command.by));
+      let output = "";
+      for (const entry of entries) output += `${entry.count}\t${entry.path}\n`;
+      process.stdout.write(output);
     }
     return 0;
-  });
+  }
+  const report = await computeIntelligenceReport(command, signal);
+  throwIfAborted(signal);
+  const limited =
+    command.limit === undefined
+      ? report
+      : { ...report, items: report.items.slice(0, command.limit) };
+  if (command.json) {
+    process.stdout.write(`${serializeJson(limited)}\n`);
+  } else {
+    process.stdout.write(formatInspectReport(limited));
+    if (!command.quiet)
+      process.stderr.write(formatInsightCoverage(report, command.by));
+  }
+  return 0;
 }
 
 async function serve(command: ServeCommand): Promise<number> {
@@ -521,36 +487,46 @@ async function serve(command: ServeCommand): Promise<number> {
 }
 
 export async function main(argv = Bun.argv.slice(2)): Promise<number> {
-  let command: Command;
+  const term = terminal({ setExitCode() {} });
+  let normalized: string[];
   try {
-    command = await parseCommand(argv);
+    normalized = prepare(argv);
   } catch (error) {
-    if (error instanceof UsageError) {
-      const hint = error.message.includes("--help")
-        ? ""
-        : "\nTry 'aegeus --help'.";
-      process.stderr.write(`${error.message}${hint}\n`);
-      return 2;
-    }
-    process.stderr.write(`Error: ${errorMessage(error)}\n`);
-    return 1;
+    if (!(error instanceof UsageError)) throw error;
+    term.error(error.message);
+    term.warn("Try 'aegeus --help'.");
+    return 2;
   }
-  switch (command.command) {
-    case "help":
-      process.stdout.write(`${USAGE}\n`);
-      return 0;
-    case "version":
-      process.stdout.write(`aegeus ${version}\n`);
-      return 0;
-    case "analyze":
-      return analyze(command);
-    case "report":
-      return report(command);
-    case "serve":
-      return serve(command);
-    case "inspect":
-      return inspect(command);
+  if (normalized[0] === "--help") {
+    term.line(USAGE);
+    return 0;
   }
+  const code = await run({
+    cli,
+    terminal: term,
+    argv: normalized,
+    async execute(data, { signal }) {
+      const command = toCommand(data);
+      try {
+        switch (command.command) {
+          case "analyze":
+            return await analyze(command, signal);
+          case "report":
+            return await report(command, signal);
+          case "serve":
+            return await serve(command);
+          case "inspect":
+            return await inspect(command, signal);
+        }
+      } catch (error) {
+        if (signal.aborted) return 130;
+        term.error(`Error: ${errorMessage(error)}`);
+        return 1;
+      }
+    },
+  });
+  if (code === 2) term.warn("Try 'aegeus --help'.");
+  return code;
 }
 
 if (import.meta.main) {
