@@ -62,11 +62,40 @@
   font: inherit;
 }
 
-.signals-control input {
+.signals-control input[type="number"] {
   max-width: 10rem;
 }
-.signals-selection {
-  flex: 1 1 16rem;
+.signals-search {
+  margin-top: 0.75rem;
+}
+.signals-control select {
+  appearance: none;
+  padding-right: 2.5rem;
+  border-radius: 6px;
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%),
+    linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1rem) 50%,
+    calc(100% - 0.7rem) 50%;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+.signals-control select:hover {
+  background-color: var(--chip);
+}
+.signals-control select:focus-visible,
+.signals-panel summary:focus-visible,
+.signals-ownership-list:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.signals-ownership-list {
+  max-height: 42rem;
+  overflow-y: auto;
+  padding-inline: 2px 0.5rem;
 }
 .signals-check {
   display: flex;
@@ -91,8 +120,7 @@
   flex-wrap: wrap;
   font-size: 0.875rem;
 }
-.signals-row-head strong,
-.signals-link {
+.signals-row-head strong {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -110,17 +138,31 @@
   min-width: 0;
   background: var(--accent);
 }
-.signals-segment.rank-1 {
-  background: #0d9488;
+.signals-panel .signals-stack button.signals-segment {
+  display: block;
+  flex: none;
+  height: 1rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
 }
-.signals-segment.rank-2 {
-  background: #ea580c;
+.signals-panel .signals-stack button:hover,
+.signals-panel .signals-stack button:focus-visible {
+  filter: brightness(0.8);
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+  z-index: 1;
 }
-.signals-segment.rank-3 {
-  background: #a16207;
-}
-.signals-segment.rank-4 {
-  background: #71717a;
+.signals-readout {
+  grid-column: 1 / -1;
+  margin: 0.25rem 0;
+  padding: 0.4rem 0.55rem;
+  background: var(--chip);
+  color: var(--ink);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 .signals-swatch {
   display: inline-block;
@@ -148,6 +190,11 @@
   padding: 0.35rem 0;
   overflow-wrap: anywhere;
 }
+.signals-panel button.signals-person {
+  padding: 0.4rem 0;
+  border: 0;
+  text-align: left;
+}
 .signals-panel button {
   min-height: 44px;
   padding: 0.4rem 0.65rem;
@@ -161,14 +208,6 @@
 .signals-panel button:hover {
   background: var(--chip);
 }
-.signals-panel .signals-link {
-  padding: 0.4rem 0;
-  border: 0;
-  color: var(--accent-ink);
-  text-align: left;
-  text-decoration: underline;
-  font-weight: 600;
-}
 .signals-bar {
   display: grid;
   grid-template-columns: 4rem minmax(0, 1fr) 3.5rem;
@@ -178,16 +217,30 @@
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
-.signals-bar > :last-child {
+.signals-bar > span:nth-child(3) {
   text-align: right;
 }
-.signals-track {
-  height: 0.75rem;
-  background: var(--chip);
+.signals-panel button.signals-track {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 .signals-fill {
-  height: 100%;
+  height: 0.75rem;
   background: var(--accent);
+}
+.signals-panel button.signals-track {
+  background: linear-gradient(var(--chip), var(--chip)) center / 100% 0.75rem
+    no-repeat;
+}
+.signals-panel button.signals-track:hover .signals-fill,
+.signals-panel button.signals-track:focus-visible .signals-fill {
+  filter: brightness(0.8);
 }
 .signals-fill.is-prior {
   background: var(--muted);
@@ -206,11 +259,22 @@
   .signals-panel {
     padding: 1rem;
   }
-  .signals-control,
-  .signals-selection {
+  .signals-control {
     flex: 1 1 100%;
   }
   .signals-bar {
     grid-template-columns: 3.5rem minmax(0, 1fr) 3rem;
   }
+}
+
+.signals-selection {
+  flex: 1 1 16rem;
+}
+.signals-panel .signals-link {
+  padding: 0.4rem 0;
+  border: 0;
+  color: var(--accent-ink);
+  text-align: left;
+  text-decoration: underline;
+  font-weight: 600;
 }
