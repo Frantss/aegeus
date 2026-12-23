@@ -1,0 +1,15 @@
+overrides:
+  vite@*: "catalog:"
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite-plus: 1.11.1
+peerDependencyRules:
+  allowAny:
+    - vite
+  allowedVersions:
+    vite: "*"
+minimumReleaseAgeExclude:
+  - "@argix/describe@0.1.1"
+  - "@argix/parse@0.1.1"
+  - "@argix/runner@0.1.0"
+  - "@argix/terminal@0.1.1"
