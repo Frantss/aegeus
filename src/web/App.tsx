@@ -1,8 +1,12 @@
 /** @jsxImportSource @solidjs/web */
 import { Show, createMemo, createSignal, onSettled } from "solid-js";
-import type { Datasets } from "../analysis/datasets";
 import { Dashboard } from "./Dashboard";
-import { isDatasets, parseBootPayload, type BootPayload } from "./data";
+import {
+  parseDashboardPayload,
+  parseBootPayload,
+  type BootPayload,
+  type DashboardPayload,
+} from "./data";
 import { useTheme } from "./theme";
 
 type StatusKind = "idle" | "loading" | "ready" | "warn" | "error";
@@ -82,9 +86,20 @@ function UnavailableScreen(props: { message: string }) {
 function LiveApp(props: { initial: BootPayload }) {
   const { preference, theme, setPreference } = useTheme(props.initial.theme);
   const live = createMemo(() => props.initial.data === null);
-  const [data, setData] = createSignal<Datasets | null>(
-    () => props.initial.data,
+  const [report, setReport] = createSignal<DashboardPayload | null>(() =>
+    props.initial.data === null
+      ? null
+      : {
+          data: props.initial.data,
+          ...(props.initial.signals === undefined
+            ? {}
+            : { signals: props.initial.signals }),
+          ...(props.initial.signalsUnavailable
+            ? { signalsUnavailable: true as const }
+            : {}),
+        },
   );
+  const data = () => report()?.data ?? null;
   const [statusLine, setStatusLine] = createSignal<string>(() =>
     props.initial.data === null ? "Connecting to live analysis" : "",
   );
@@ -128,14 +143,19 @@ function LiveApp(props: { initial: BootPayload }) {
     }
     let disposed = false;
     let loading = false;
+    let reload = false;
     const source = new EventSource("/events");
 
     async function loadData() {
-      if (loading || disposed) return;
+      if (disposed) return;
+      if (loading) {
+        reload = true;
+        return;
+      }
       loading = true;
       setStatusLine("Loading datasets");
       try {
-        const response = await fetch("/data.json", {
+        const response = await fetch("/dashboard.json", {
           cache: "no-store",
           headers: { Accept: "application/json" },
         });
@@ -148,10 +168,11 @@ function LiveApp(props: { initial: BootPayload }) {
         }
         const parsed: unknown = await response.json();
         if (disposed) return;
-        if (!isDatasets(parsed)) {
+        const next = parseDashboardPayload(parsed);
+        if (next === null) {
           throw new Error("The server returned data in an unexpected shape.");
         }
-        setData(parsed);
+        setReport(next);
         setFailure(null);
         setNotice(null);
         setStatusLine("Live data loaded.");
@@ -164,6 +185,10 @@ function LiveApp(props: { initial: BootPayload }) {
         setFailure(message);
       } finally {
         loading = false;
+        if (reload && !disposed) {
+          reload = false;
+          void loadData();
+        }
       }
     }
 
@@ -227,12 +252,22 @@ function LiveApp(props: { initial: BootPayload }) {
         {(datasets) => (
           <Dashboard
             data={datasets()}
+            signals={report()?.signals}
             repository={props.initial.repository}
             revision={props.initial.ref}
             theme={theme()}
             themePreference={preference()}
             onThemePreference={setPreference}
-            alert={failure() ?? notice()}
+            alert={
+              [
+                failure() ?? notice(),
+                report()?.signalsUnavailable
+                  ? "Repository signals could not be collected. Historical charts are still available."
+                  : null,
+              ]
+                .filter((message): message is string => message !== null)
+                .join(" ") || null
+            }
           />
         )}
       </Show>
