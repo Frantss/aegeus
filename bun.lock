@@ -5,6 +5,10 @@
     "": {
       "name": "aegeus",
       "dependencies": {
+        "@argix/describe": "./vendor/argix/argix-describe-0.1.0.tgz",
+        "@argix/parse": "./vendor/argix/argix-parse-0.1.0.tgz",
+        "@argix/runner": "./vendor/argix/argix-runner-0.1.0.tgz",
+        "@argix/terminal": "./vendor/argix/argix-terminal-0.1.0.tgz",
         "@resvg/resvg-js": "2.6.2",
         "valibot": "1.6.0",
       },
@@ -20,6 +24,14 @@
     },
   },
   "packages": {
+    "@argix/describe": ["@argix/describe@./vendor/argix/argix-describe-0.1.0.tgz", { "dependencies": { "@standard-schema/spec": "^1.0.0" } }, "sha512-E+1S3zyKaYFP4M0PJKz8Bes0kJC2DRxvNA+g9RNe/f71xuZUuFTkFTFSP03LdbvHOhwgnWsHC4xoDYwu3y8y4A=="],
+
+    "@argix/parse": ["@argix/parse@./vendor/argix/argix-parse-0.1.0.tgz", { "dependencies": { "@standard-schema/spec": "^1.0.0" }, "peerDependencies": { "@argix/describe": "^0.1.0" } }, "sha512-zzgIl0g8KMHshLR808tF5pSnHGfqbLY2FuO8fr1K1AmsPwEMdEca4BYDdMs1SKm9qJZFWNhHwhY/ATwjP1EMBQ=="],
+
+    "@argix/runner": ["@argix/runner@./vendor/argix/argix-runner-0.1.0.tgz", { "peerDependencies": { "@argix/describe": "^0.1.0", "@argix/parse": "^0.1.0", "@argix/terminal": "^0.1.0" } }, "sha512-wtTsHV0POfOgtn97yXNvP9LvfLEbSWr+DA5l3vdFciRVS1WgGEXDY41X0A6r/hMK71Oy5xx6riMlpdccSGUKfA=="],
+
+    "@argix/terminal": ["@argix/terminal@./vendor/argix/argix-terminal-0.1.0.tgz", { "dependencies": { "@standard-schema/spec": "^1.0.0" } }, "sha512-lSxz+rDWE+WGBE0ChXCJb/32byLYoKxTeTTSIK8snxI7QHtqla8H/bgQd014PMNlLv4nRslNe77jGDAbT0hMbA=="],
+
     "@babel/code-frame": ["@babel/code-frame@8.1.8", "", { "dependencies": { "@babel/helper-validator-identifier": "^8.1.8", "js-tokens": "^10.0.0" } }, "sha512-hGrKOLATDcAKhbZEZOvVCXmdPaDKNoD415hYBRtZ8uzfDmibQ9kYYOnemmQ/jQMrcocBrZc2cXuSyEjQB3+6nw=="],
 
     "@babel/compat-data": ["@babel/compat-data@8.1.7", "", {}, "sha512-gOxeOLcQCvKeFPhzN1Z4prY+x5nHSCOPEj5Qs7VgL5LwVum2EMzh0C+cgNM02LHhSaJFIQu69LcHwF0cQqKixQ=="],

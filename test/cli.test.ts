@@ -484,3 +484,21 @@ test("writes all six PNG charts into the default output directory", async () => 
     }
   });
 });
+
+test("runner renders help for a nested action without running its analysis", () => {
+  const result = runCli(["inspect", "unexpected-omissions", "--help"]);
+  expect(result.status).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(result.stdout).toContain("aegeus inspect unexpected-omissions");
+  expect(result.stdout).toContain("--worktree");
+  expect(result.stdout).not.toContain("--chart");
+  expect(result.stdout).not.toContain("\x1b[");
+});
+
+test("the runner validates options before touching a repository", () => {
+  const result = runCli(["--port", "65536", "serve", "missing-directory"]);
+  expect(result.status).toBe(2);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain("port: must be at most 65535");
+  expect(result.stderr).toContain("--help");
+});
