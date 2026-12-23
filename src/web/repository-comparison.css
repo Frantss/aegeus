@@ -1,0 +1,136 @@
+.repo-comparison {
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.repo-comparison__header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.repo-comparison h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+.repo-comparison p {
+  margin: 6px 0 10px;
+}
+.repo-comparison__header p,
+.repo-comparison__note {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+.repo-comparison__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.repo-comparison label {
+  font-size: 0.8rem;
+}
+.repo-comparison__controls label,
+.repo-comparison__sample {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.repo-comparison select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 8px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+}
+.repo-comparison :is(select, input):focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.repo-comparison__repositories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 10px 0;
+  padding: 0;
+  border: 0;
+}
+.repo-comparison__repositories legend {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.repo-comparison__repositories label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.repo-comparison__repositories input {
+  width: 18px;
+  height: 18px;
+}
+.repo-comparison__warning {
+  color: var(--ink);
+  background: var(--chip);
+  padding: 8px;
+  font-size: 0.8rem;
+}
+.repo-comparison__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  font-size: 0.8rem;
+}
+.repo-comparison__legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.repo-comparison__legend i {
+  width: 15px;
+  height: 3px;
+  flex: none;
+}
+.repo-comparison__chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 10px 0;
+  overflow: visible;
+}
+.repo-comparison__chart text {
+  fill: var(--ink-soft);
+  font-size: 10px;
+}
+.repo-comparison__chart circle {
+  cursor: crosshair;
+}
+.repo-comparison__sample {
+  max-width: 26rem;
+}
+.repo-comparison__readout {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .repo-comparison {
+    padding: 12px;
+  }
+  .repo-comparison__controls {
+    width: 100%;
+  }
+  .repo-comparison__controls label {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .repo-comparison__chart text {
+    font-size: 13px;
+  }
+}
