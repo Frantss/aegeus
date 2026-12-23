@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { spawnSync } from "node:child_process";
 import {
   chmod,
@@ -111,7 +111,7 @@ test("history analysis avoids revision resolution per file and per repeated snap
     );
     await chmod(wrapper, 0o755);
 
-    const projectRoot = resolve(import.meta.dir, "..");
+    const projectRoot = resolve(import.meta.dirname, "..");
     const script = `
 import { analyzeHistory } from ${JSON.stringify(join(projectRoot, "src/analysis/history.ts"))};
 import { gitCli, openRepository } from ${JSON.stringify(join(projectRoot, "src/git/index.ts"))};

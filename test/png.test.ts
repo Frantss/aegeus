@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { renderPng } from "../src/report/png";
 
 const svg = (width: number, height: number) =>

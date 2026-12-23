@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import type { Datasets, Series } from "../src/analysis/datasets";
 import { getTheme } from "../src/charts";
 import {

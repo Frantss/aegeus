@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import { inspect, resolveCommand, type CommandInfo } from "@argix/describe";
 import { help } from "@argix/runner";
 import { render } from "@argix/terminal";

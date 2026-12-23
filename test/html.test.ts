@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { join } from "node:path";
 import type { Datasets } from "../src/analysis/datasets";
 import { getTheme, THEME_NAMES, THEME_STORAGE_KEY } from "../src/charts";
@@ -6,7 +6,7 @@ import { renderHtml } from "../src/report/html";
 import { parseBootPayload } from "../src/web/data";
 
 const fixture: Datasets = await Bun.file(
-  join(import.meta.dir, "fixtures", "theseus", "expected.json"),
+  join(import.meta.dirname, "fixtures", "theseus", "expected.json"),
 ).json();
 
 const DATA_SCRIPT =

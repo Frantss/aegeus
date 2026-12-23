@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import { buildContributorActivity } from "../src/analysis/activity";
 import type { Commit } from "../src/git/driver";
 

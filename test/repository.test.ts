@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { Repository } from "../src/git/repository";
 import type { CommitQuery, GitConnection } from "../src/git/driver";
 
