@@ -8,6 +8,7 @@ import {
   type ModuleProvider,
 } from "./contracts";
 import { buildDashboardSignals } from "./dashboard-signals";
+import { contributorAliasesFromCommits } from "./dashboard-aliases";
 import type { DashboardSignals } from "./dashboard-types";
 import { hierarchicalModules } from "./hierarchical-modules";
 
@@ -52,5 +53,19 @@ export async function collectDashboardSignals(
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     },
   );
-  return buildDashboardSignals(inputs, modules, config, options.signal);
+  const signals = buildDashboardSignals(
+    inputs,
+    modules,
+    config,
+    options.signal,
+  );
+  const query = options.repository.commits().from(inputs.anchor.oid);
+  const commits = await (
+    options.signal === undefined ? query : query.signal(options.signal)
+  ).all();
+  const contributorAliases = contributorAliasesFromCommits(
+    commits,
+    options.signal,
+  );
+  return { ...signals, contributorAliases };
 }

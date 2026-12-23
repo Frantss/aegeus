@@ -2,6 +2,7 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
 import type { SeriesKey, ThemeName, ThemePreference } from "../charts";
+import { createContributorColorScale, getTheme } from "../charts";
 import type { DashboardSignals } from "../insights/dashboard-types";
 import { formatMonthYear } from "../charts/svg";
 import { BreakdownCard, type BreakdownTab } from "./Breakdown";
@@ -86,6 +87,13 @@ const THEME_CHOICES: readonly { preference: ThemePreference; label: string }[] =
   ];
 
 export function Dashboard(props: DashboardProps) {
+  const contributorColors = createMemo(() =>
+    createContributorColorScale(
+      props.data.authors.labels,
+      getTheme(props.theme),
+      props.signals?.contributorAliases,
+    ),
+  );
   const stamps = createMemo(() => timelineOf(props.data));
   const times = createMemo(() => snapshotTimes(stamps()));
   const last = () => stamps().length - 1;
@@ -155,6 +163,7 @@ export function Dashboard(props: DashboardProps) {
         data: props.data,
         key,
         theme: props.theme,
+        contributorColors: contributorColors(),
       });
       setExportStatus(`Saved ${filename}`);
     } catch (error) {
@@ -247,6 +256,7 @@ export function Dashboard(props: DashboardProps) {
         <Overview
           data={props.data}
           theme={props.theme}
+          contributorColors={contributorColors()}
           stamps={stamps()}
           times={times()}
           selected={selected()}
@@ -267,6 +277,7 @@ export function Dashboard(props: DashboardProps) {
                 tabs={card.tabs}
                 data={props.data}
                 theme={props.theme}
+                contributorColors={contributorColors()}
                 selected={selected()}
                 compare={compare()}
                 latest={selected() === last()}
@@ -277,7 +288,10 @@ export function Dashboard(props: DashboardProps) {
         </div>
       </Show>
 
-      <Signals signals={props.signals} />
+      <Signals
+        signals={props.signals}
+        contributorColors={contributorColors()}
+      />
 
       <footer class="report-footer">
         <p>

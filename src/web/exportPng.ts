@@ -1,5 +1,10 @@
 import type { Datasets } from "../analysis/datasets";
-import { getTheme, renderChart, type ThemeName } from "../charts";
+import {
+  getTheme,
+  renderChart,
+  type ContributorColorScale,
+  type ThemeName,
+} from "../charts";
 
 const EXPORT_WIDTH = 1280;
 const EXPORT_HEIGHT = 760;
@@ -8,6 +13,7 @@ export interface ExportChartOptions {
   data: Datasets;
   key: keyof Datasets;
   theme: ThemeName;
+  contributorColors?: ContributorColorScale;
 }
 
 export async function exportChartPng(
@@ -19,6 +25,7 @@ export async function exportChartPng(
       width: EXPORT_WIDTH,
       height: EXPORT_HEIGHT,
       theme: options.theme,
+      contributorColors: options.contributorColors,
     }),
   );
   const svgUrl = URL.createObjectURL(

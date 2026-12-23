@@ -32,6 +32,19 @@ test("collector pins the ref, invokes a validated provider, and respects cancell
     await writeFile(join(root, "a.ts"), "export const a = 1;\n");
     git("add", "a.ts");
     git("commit", "-m", "fixture", "--no-gpg-sign");
+    await writeFile(
+      join(root, "a.ts"),
+      "export const a = 1;\nexport const b = 2;\n",
+    );
+    git("add", "a.ts");
+    git(
+      "commit",
+      "-m",
+      "alias",
+      "--author",
+      "Alternate <fixture@example.org>",
+      "--no-gpg-sign",
+    );
     const oid = git("rev-parse", "HEAD");
     const repo = await openRepository(root);
     try {
@@ -52,13 +65,40 @@ test("collector pins the ref, invokes a validated provider, and respects cancell
       expect(result.anchor.oid).toBe(oid);
       expect(result.ownership[0]).toMatchObject({
         module: { id: "custom" },
-        totalLines: 1,
+        totalLines: 2,
       });
       expect(result.related.files.nodes).toEqual([
-        { id: "a.ts", name: "a.ts", touches: 1 },
+        { id: "a.ts", name: "a.ts", touches: 2 },
+      ]);
+      expect(result.contributorAliases).toEqual([
+        { name: "Alternate", aliases: ["Alternate", "Fixture"] },
       ]);
       expect(result.related.files.edges).toEqual([]);
       expect(JSON.stringify(result)).not.toContain("fixture@example.org");
+      await writeFile(
+        join(root, "a.ts"),
+        "export const a = 1;\nexport const b = 2;\nexport const c = 3;\n",
+      );
+      git("add", "a.ts");
+      git(
+        "commit",
+        "-m",
+        "ambiguous name",
+        "--author",
+        "Fixture <another@example.org>",
+        "--no-gpg-sign",
+      );
+      const ambiguous = await collectDashboardSignals({
+        repository: repo,
+        provider: ({ paths }) =>
+          createModuleMembership({
+            modules: [{ id: "custom", name: "Custom", files: paths }],
+          }),
+      });
+      expect(ambiguous.contributorAliases).toEqual([
+        { name: "Alternate", aliases: ["Alternate"] },
+      ]);
+      expect(JSON.stringify(ambiguous)).not.toContain("another@example.org");
       await expect(
         collectDashboardSignals({
           repository: repo,

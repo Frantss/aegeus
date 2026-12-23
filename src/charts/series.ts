@@ -1,5 +1,9 @@
 import type { Datasets } from "../analysis/datasets";
 import { getTheme, mixColors, type Theme } from "./themes";
+import {
+  createContributorColorScale,
+  type ContributorColorScale,
+} from "./contributor-colors";
 
 export interface ChartSeries {
   label: string;
@@ -27,6 +31,7 @@ export function chartSeries(
   data: Datasets,
   key: keyof Datasets,
   theme: Theme = getTheme(),
+  contributorColors?: ContributorColorScale,
 ): ChartSeries[] {
   if (key === "survival") return [];
 
@@ -36,7 +41,9 @@ export function chartSeries(
     seriesCache.set(data, cachedByKey);
   }
   const cacheKey = `${key}:${theme.name}`;
-  const cached = cachedByKey.get(cacheKey);
+  const authorColorOverride = key === "authors" ? contributorColors : undefined;
+  const cached =
+    authorColorOverride === undefined ? cachedByKey.get(cacheKey) : undefined;
   if (cached !== undefined) return cached;
 
   const series = data[key];
@@ -68,18 +75,25 @@ export function chartSeries(
         )
       : visible;
   const colors = theme.chart;
+  const authorColors =
+    key === "authors"
+      ? (authorColorOverride ??
+        createContributorColorScale(series.labels, theme))
+      : undefined;
   const result: ChartSeries[] = ordered.map((entry, rank) => ({
     label: entry.label,
     color:
       entry.label === OTHER_LABEL
         ? colors.other
-        : key === "cohorts"
-          ? mixColors(
-              colors.cohortRamp[0],
-              colors.cohortRamp[1],
-              ordered.length === 1 ? 1 : rank / (ordered.length - 1),
-            )
-          : colors.categorical[rank % colors.categorical.length]!,
+        : key === "authors"
+          ? authorColors!(entry.label)
+          : key === "cohorts"
+            ? mixColors(
+                colors.cohortRamp[0],
+                colors.cohortRamp[1],
+                ordered.length === 1 ? 1 : rank / (ordered.length - 1),
+              )
+            : colors.categorical[rank % colors.categorical.length]!,
     values: entry.values,
   }));
   if (rest.length > 0) {
@@ -101,7 +115,7 @@ export function chartSeries(
     }
   }
 
-  cachedByKey.set(cacheKey, result);
+  if (authorColorOverride === undefined) cachedByKey.set(cacheKey, result);
   return result;
 }
 

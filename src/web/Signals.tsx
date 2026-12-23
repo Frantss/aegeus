@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
+import type { ContributorColorScale } from "../charts/contributor-colors";
 import type {
   DashboardSignals,
   DashboardWindowCounts,
@@ -16,7 +17,10 @@ const percentage = (part: number, total: number) =>
 const date = (time: number | null) =>
   time === null ? "Not available" : new Date(time).toISOString().slice(0, 10);
 
-export function Signals(props: { signals?: DashboardSignals }) {
+export function Signals(props: {
+  signals?: DashboardSignals;
+  contributorColors?: ContributorColorScale;
+}) {
   const [minimum, setMinimum] = createSignal(100);
   const [ownershipLimit, setOwnershipLimit] = createSignal(8);
   const [group, setGroup] = createSignal<Group>("files");
@@ -180,11 +184,14 @@ export function Signals(props: { signals?: DashboardSignals }) {
                         }
                       >
                         <For each={row.contributors}>
-                          {(contributor, index) => (
+                          {(contributor) => (
                             <span
-                              class={`signals-segment rank-${Math.min(index(), 4)}`}
+                              class="signals-segment"
                               style={{
                                 width: `${row.totalLines > 0 ? (contributor.lines / row.totalLines) * 100 : 0}%`,
+                                background:
+                                  props.contributorColors?.(contributor.name) ??
+                                  "var(--muted)",
                               }}
                             />
                           )}
@@ -196,12 +203,18 @@ export function Signals(props: { signals?: DashboardSignals }) {
                         </summary>
                         <ul class="signals-people">
                           <For each={row.contributors}>
-                            {(contributor, index) => (
+                            {(contributor) => (
                               <li>
                                 <span>
                                   <i
                                     aria-hidden="true"
-                                    class={`signals-swatch signals-segment rank-${Math.min(index(), 4)}`}
+                                    class="signals-swatch signals-segment"
+                                    style={{
+                                      background:
+                                        props.contributorColors?.(
+                                          contributor.name,
+                                        ) ?? "var(--muted)",
+                                    }}
                                   />
                                   {contributor.name} ·{" "}
                                   {percentage(
@@ -239,8 +252,8 @@ export function Signals(props: { signals?: DashboardSignals }) {
                   </button>
                 </Show>
                 <p class="signals-note">
-                  Colors show contributor rank within each module, not identity
-                  across modules. Latest touch includes first-parent changes.
+                  Colors identify contributors across modules. Latest touch
+                  includes first-parent changes.
                 </p>
               </section>
               <section class="signals-panel" aria-labelledby="activity-title">
