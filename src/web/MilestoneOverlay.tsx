@@ -2,11 +2,29 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
 import type { Release } from "../analysis/dashboard-contracts";
-import { chartPlotArea, renderChart, type ThemeName } from "../charts";
+import {
+  chartPlotArea,
+  chartValueMax,
+  renderChart,
+  type ThemeName,
+} from "../charts";
+import {
+  ChartCursor,
+  ChartDot,
+  ChartReadout,
+  useChartHover,
+  type ReadoutContent,
+} from "./chart-hover";
 import { useElementWidth } from "./components";
 import { formatCount, formatDate } from "./data";
 import { chartHeight } from "./MainChart";
-import { snapshotTimes, totalLinesAt } from "./overview";
+import {
+  indexAtFraction,
+  snapshotForKey,
+  snapshotTimes,
+  timeFraction,
+  totalLinesAt,
+} from "./overview";
 import {
   mapReleases,
   milestones,
@@ -113,6 +131,70 @@ export function MilestoneOverlay(props: Props) {
   const selectedFraction = createMemo(() =>
     selectedSnapshotFraction(times(), props.selected),
   );
+  const valueMax = createMemo(() =>
+    chartValueMax(chartData(), "authors", options()),
+  );
+  const xAt = (fraction: number) =>
+    plot().plotLeft + fraction * (plot().plotRight - plot().plotLeft);
+  const yAt = (value: number) => {
+    const top = valueMax();
+    if (top === null || top <= 0) return plot().plotBottom;
+    return (
+      plot().plotBottom - (value / top) * (plot().plotBottom - plot().plotTop)
+    );
+  };
+  const last = () => stamps().length - 1;
+  const hover = useChartHover<number>({
+    pick: (x) =>
+      last() < 0
+        ? null
+        : indexAtFraction(
+            times(),
+            Math.min(
+              1,
+              Math.max(
+                0,
+                (x - plot().plotLeft) /
+                  Math.max(1, plot().plotRight - plot().plotLeft),
+              ),
+            ),
+          ),
+    step: (current, key) => {
+      const next = snapshotForKey(key, current ?? props.selected ?? 0, last());
+      return next ?? undefined;
+    },
+    start: () => (last() < 0 ? null : (props.selected ?? last())),
+  });
+  /** Markers drawn within a few pixels of a snapshot, so hovering a line reads it. */
+  const markersNear = (index: number) => {
+    const x = xAt(timeFraction(times(), index));
+    const reach = Math.max(
+      6,
+      (plot().plotRight - plot().plotLeft) / Math.max(1, last()) / 2,
+    );
+    return visibleMarkers().filter(
+      (marker) =>
+        Math.abs((position(marker.time) / 100) * width() - x) <= reach,
+    );
+  };
+  const readout = createMemo((): ReadoutContent | null => {
+    const index = hover.active();
+    if (index === null || index > last()) return null;
+    const total = totals()[index] ?? 0;
+    return {
+      title: formatDate(stamps()[index]),
+      rows: [
+        { label: "Lines", value: formatCount(total) },
+        ...markersNear(index).map((marker) => ({
+          label: marker.kind === "release" ? "Release" : "Milestone",
+          value: marker.name,
+          color: marker.kind === "release" ? "var(--warning)" : "var(--accent)",
+        })),
+      ],
+      x: xAt(timeFraction(times(), index)),
+      y: yAt(total),
+    };
+  });
   function choose(marker: Marker) {
     setSelected((current) =>
       current.includes(marker.id)
@@ -160,9 +242,32 @@ export function MilestoneOverlay(props: Props) {
         fallback={<p>No sampled history to display.</p>}
       >
         <div
-          class="milestone-overlay-chart"
-          ref={measure}
+          class="milestone-overlay-chart chart-host"
+          ref={(element) => {
+            measure(element);
+            hover.host(element);
+          }}
           style={{ height: `${chartHeight(width())}px` }}
+          tabindex="0"
+          aria-label="Lines over time with milestones and releases. Left and right arrow keys read each snapshot; Enter selects it."
+          onPointerMove={hover.handlers.onPointerMove}
+          onPointerDown={hover.handlers.onPointerDown}
+          onPointerLeave={hover.handlers.onPointerLeave}
+          onFocusIn={hover.handlers.onFocusIn}
+          onFocusOut={hover.handlers.onFocusOut}
+          onKeyDown={(event) => {
+            const index = hover.active();
+            if (event.key === "Enter" && index !== null) {
+              event.preventDefault();
+              props.onSelect(index);
+              return;
+            }
+            hover.handlers.onKeyDown(event);
+          }}
+          onClick={() => {
+            const index = hover.active();
+            if (index !== null) props.onSelect(index);
+          }}
         >
           <div class="milestone-overlay-svg" innerHTML={markup()} />
           <For each={visibleMarkers()}>
@@ -193,6 +298,24 @@ export function MilestoneOverlay(props: Props) {
               {formatCount(totals()[props.selected!] ?? 0)} lines.
             </span>
           </Show>
+          <Show when={readout()}>
+            {(content) => (
+              <>
+                <ChartCursor
+                  x={content().x}
+                  top={plot().plotTop}
+                  bottom={plot().plotBottom}
+                />
+                <ChartDot x={content().x} y={content().y} />
+              </>
+            )}
+          </Show>
+          <ChartReadout
+            content={readout()}
+            width={width()}
+            height={chartHeight(width())}
+            announce={hover.fromKeyboard()}
+          />
         </div>
         <p class="milestone-overlay-status" aria-live="polite">
           <Show

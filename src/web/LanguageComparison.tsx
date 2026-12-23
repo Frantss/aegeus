@@ -3,8 +3,20 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Datasets } from "../analysis/datasets";
 import { getTheme, type ThemeName } from "../charts";
 import { formatCount, formatDate } from "./data";
-import { snapshotTimes, timeFraction } from "./overview";
+import {
+  indexAtFraction,
+  snapshotForKey,
+  snapshotTimes,
+  timeFraction,
+} from "./overview";
 import { extensionChoices, pairValues } from "./comparison-data";
+import {
+  ChartCursor,
+  ChartDot,
+  ChartReadout,
+  useChartHover,
+  type ReadoutContent,
+} from "./chart-hover";
 import { useElementWidth } from "./components";
 import "./comparison.css";
 
@@ -68,6 +80,59 @@ export function LanguageComparison(props: {
     return result;
   };
   const color = (i: number) => getTheme(props.theme).chart.categorical[i]!;
+  const last = () => props.data.exts.ts.length - 1;
+  const xAt = (fraction: number) => 50 + fraction * (plotRight() - 50);
+  const playheadX = () => xAt(timeFraction(times(), index()));
+  const hover = useChartHover<number>({
+    pick: (x) =>
+      last() < 0
+        ? null
+        : indexAtFraction(
+            times(),
+            Math.min(1, Math.max(0, (x - 50) / Math.max(1, plotRight() - 50))),
+          ),
+    step: (current, key) =>
+      snapshotForKey(key, current ?? index(), last()) ?? undefined,
+    start: () => (last() < 0 ? null : index()),
+  });
+  const share = (value: number | null) =>
+    value === null ? "unavailable" : `${value.toFixed(1)}%`;
+  const readout = createMemo((): ReadoutContent | null => {
+    const at = hover.active();
+    if (at === null || at > last()) return null;
+    const v = values(at);
+    const firstPoint = points("first")[at];
+    const secondPoint = points("second")[at];
+    const lines = (amount: number, percent: number | null) =>
+      mode() === "share"
+        ? `${formatCount(amount)} lines · ${share(percent)}`
+        : `${formatCount(amount)} lines`;
+    return {
+      title: formatDate(props.data.exts.ts[at]),
+      rows: [
+        {
+          label: a()?.name || "No extension",
+          value: lines(v.first, v.firstShare),
+          color: color(0),
+        },
+        {
+          label: b()?.name || "No extension",
+          value: lines(v.second, v.secondShare),
+          color: color(1),
+        },
+      ],
+      x: xAt(timeFraction(times(), at)),
+      y: Math.min(firstPoint?.y ?? 210, secondPoint?.y ?? 210),
+    };
+  });
+  const dots = () => {
+    const at = hover.active();
+    if (at === null) return [];
+    return (["first", "second"] as const).flatMap((which, position) => {
+      const point = points(which)[at];
+      return point ? [{ ...point, color: color(position) }] : [];
+    });
+  };
   return (
     <section
       class="language-comparison"
@@ -135,55 +200,80 @@ export function LanguageComparison(props: {
             ? "Share of the two selected families; unavailable when both have zero lines."
             : "Lines in each selected family."}
         </p>
-        <svg
-          class="comparison-chart chart-plot"
-          viewBox={`0 0 ${width()} 240`}
-          role="img"
-          aria-label="Selected extension families over sampled history"
+        <div
+          class="chart-host comparison-host"
+          ref={hover.host}
+          tabindex="0"
+          aria-label="Extension comparison chart. Left and right arrow keys read each snapshot."
+          onPointerMove={hover.handlers.onPointerMove}
+          onPointerDown={hover.handlers.onPointerDown}
+          onPointerLeave={hover.handlers.onPointerLeave}
+          onKeyDown={hover.handlers.onKeyDown}
+          onFocusIn={hover.handlers.onFocusIn}
+          onFocusOut={hover.handlers.onFocusOut}
         >
-          <For each={[0, 25, 50, 75, 100]}>
-            {(tick) => (
-              <g>
-                <line
-                  x1="50"
-                  x2={plotRight()}
-                  y1={210 - tick * 1.8}
-                  y2={210 - tick * 1.8}
-                  stroke={getTheme(props.theme).chart.grid}
-                />
-                <text x="44" y={214 - tick * 1.8} text-anchor="end">
-                  {mode() === "share"
-                    ? `${tick}%`
-                    : formatCount((maximum() * tick) / 100)}
-                </text>
-              </g>
-            )}
-          </For>
-          <For each={["first", "second"] as const}>
-            {(which, position) => (
-              <For each={segments(which)}>
-                {(segment) => (
-                  <polyline
-                    points={segment}
-                    fill="none"
-                    stroke={color(position())}
-                    stroke-width="2"
-                    vector-effect="non-scaling-stroke"
+          <svg
+            class="comparison-chart chart-plot"
+            viewBox={`0 0 ${width()} 240`}
+            role="img"
+            aria-label="Selected extension families over sampled history"
+          >
+            <For each={[0, 25, 50, 75, 100]}>
+              {(tick) => (
+                <g>
+                  <line
+                    x1="50"
+                    x2={plotRight()}
+                    y1={210 - tick * 1.8}
+                    y2={210 - tick * 1.8}
+                    stroke={getTheme(props.theme).chart.grid}
                   />
-                )}
-              </For>
-            )}
+                  <text x="44" y={214 - tick * 1.8} text-anchor="end">
+                    {mode() === "share"
+                      ? `${tick}%`
+                      : formatCount((maximum() * tick) / 100)}
+                  </text>
+                </g>
+              )}
+            </For>
+            <For each={["first", "second"] as const}>
+              {(which, position) => (
+                <For each={segments(which)}>
+                  {(segment) => (
+                    <polyline
+                      points={segment}
+                      fill="none"
+                      stroke={color(position())}
+                      stroke-width="2"
+                      vector-effect="non-scaling-stroke"
+                    />
+                  )}
+                </For>
+              )}
+            </For>
+            <line
+              x1={playheadX()}
+              x2={playheadX()}
+              y1="30"
+              y2="210"
+              stroke={getTheme(props.theme).chart.mutedInk}
+              stroke-width="1"
+              vector-effect="non-scaling-stroke"
+            />
+          </svg>
+          <Show when={readout()}>
+            {(content) => <ChartCursor x={content().x} top={30} bottom={210} />}
+          </Show>
+          <For each={dots()}>
+            {(dot) => <ChartDot x={dot.x} y={dot.y} color={dot.color} />}
           </For>
-          <line
-            x1={50 + timeFraction(times(), index()) * (plotRight() - 50)}
-            x2={50 + timeFraction(times(), index()) * (plotRight() - 50)}
-            y1="30"
-            y2="210"
-            stroke={getTheme(props.theme).chart.mutedInk}
-            stroke-width="1"
-            vector-effect="non-scaling-stroke"
+          <ChartReadout
+            content={readout()}
+            width={width()}
+            height={240}
+            announce={hover.fromKeyboard()}
           />
-        </svg>
+        </div>
         <div class="comparison-readout" aria-live="polite">
           <strong>{formatDate(props.data.exts.ts[index()])}</strong>
           <span>

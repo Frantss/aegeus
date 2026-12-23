@@ -15,7 +15,15 @@ import {
   selectionDifferences,
   type ComparisonMetric,
 } from "./repository-comparison-data";
+import {
+  ChartCursor,
+  ChartDot,
+  ChartReadout,
+  useChartHover,
+  type ReadoutContent,
+} from "./chart-hover";
 import { useElementWidth } from "./components";
+import { formatDate } from "./data";
 import "./repository-comparison.css";
 
 export function RepositoryComparison(props: {
@@ -66,6 +74,79 @@ export function RepositoryComparison(props: {
   const readout = createMemo(() =>
     findComparisonSample(series(), metric(), selected()),
   );
+  /** Every sample position on the shared axis, for keyboard reading. */
+  const stops = createMemo(() =>
+    [...new Set(samples().map((sample) => sample.x))].sort((a, b) => a - b),
+  );
+  const nearestStop = (target: number) =>
+    stops().reduce(
+      (best, stop) =>
+        Math.abs(stop - target) < Math.abs(best - target) ? stop : best,
+      stops()[0] ?? target,
+    );
+  const hover = useChartHover<number>({
+    pick: (pointer) => {
+      if (stops().length === 0) return null;
+      const fraction = Math.max(
+        0,
+        Math.min(1, (pointer - 50) / Math.max(1, plotRight() - 50)),
+      );
+      return nearestStop(domain()[0] + fraction * (domain()[1] - domain()[0]));
+    },
+    step: (current, key) => {
+      const all = stops();
+      if (all.length === 0) return undefined;
+      const at = current === null ? -1 : all.indexOf(nearestStop(current));
+      const moves: Record<string, number> = {
+        ArrowRight: at + 1,
+        ArrowLeft: at < 0 ? all.length - 1 : at - 1,
+        Home: 0,
+        End: all.length - 1,
+      };
+      if (!(key in moves)) return undefined;
+      return all[Math.max(0, Math.min(all.length - 1, moves[key]!))]!;
+    },
+    start: () => stops()[stops().length - 1] ?? null,
+  });
+  /** The sample nearest the reading in each repository that covers it. */
+  const readings = createMemo(() => {
+    const at = hover.active();
+    if (at === null) return [];
+    return series().flatMap((entry, index) => {
+      const list = entry.samples;
+      if (list.length === 0 || (scale() === "observed-peak" && !entry.peak))
+        return [];
+      const reach = (domain()[1] - domain()[0]) * 0.02;
+      if (at < list[0]!.x - reach || at > list[list.length - 1]!.x + reach)
+        return [];
+      const sample = list.reduce((best, next) =>
+        Math.abs(next.x - at) < Math.abs(best.x - at) ? next : best,
+      );
+      return [{ entry, sample, color: color(index) }];
+    });
+  });
+  const unit = () => (metric() === "lines" ? "lines" : "authors");
+  const hoverReadout = createMemo((): ReadoutContent | null => {
+    const at = hover.active();
+    if (at === null || readings().length === 0) return null;
+    return {
+      title: alignment() === "calendar" ? formatDate(date(at)) : endpoint(at),
+      rows: readings().map(({ entry, sample, color }) => ({
+        label: entry.report.label,
+        value:
+          scale() === "observed-peak"
+            ? `${value(sample.value, entry.peak).toFixed(1)}% · ${formatDate(date(sample.time))}`
+            : `${sample.value.toLocaleString()} ${unit()} · ${formatDate(date(sample.time))}`,
+        color,
+      })),
+      x: x(at),
+      y: Math.min(
+        ...readings().map(({ entry, sample }) =>
+          y(value(sample.value, entry.peak)),
+        ),
+      ),
+    };
+  });
   const noOverlap = createMemo(() => {
     const covered = series().filter((entry) => entry.samples.length);
     return (
@@ -201,11 +282,25 @@ export function RepositoryComparison(props: {
             )}
           </For>
         </div>
-        <div ref={measure}>
+        <div
+          class="chart-host"
+          ref={(element) => {
+            measure(element);
+            hover.host(element);
+          }}
+          tabindex="0"
+          aria-label="Repository comparison chart. Left and right arrow keys read each sample."
+          onPointerMove={hover.handlers.onPointerMove}
+          onPointerDown={hover.handlers.onPointerDown}
+          onPointerLeave={hover.handlers.onPointerLeave}
+          onKeyDown={hover.handlers.onKeyDown}
+          onFocusIn={hover.handlers.onFocusIn}
+          onFocusOut={hover.handlers.onFocusOut}
+        >
           <svg
             class="repo-comparison__chart chart-plot"
             viewBox={`0 0 ${width()} 250`}
-            role="img"
+            aria-hidden="true"
             aria-label={`${metric() === "lines" ? "Lines" : "Authors with surviving lines"} by ${alignment() === "calendar" ? "calendar date" : "days since first sample"}`}
           >
             <For each={[0, 0.5, 1]}>
@@ -267,27 +362,31 @@ export function RepositoryComparison(props: {
                         cy={y(value(sample.value, entry.peak))}
                         r="2.5"
                         fill={color(index())}
-                        onPointerEnter={() =>
-                          setSelected(
-                            comparisonSampleKey(
-                              entry.report.id,
-                              metric(),
-                              sample,
-                            ),
-                          )
-                        }
-                      >
-                        <title>
-                          {entry.report.label}: {date(sample.time)},{" "}
-                          {sample.value.toLocaleString()}
-                        </title>
-                      </circle>
+                      />
                     )}
                   </For>
                 </Show>
               )}
             </For>
           </svg>
+          <Show when={hoverReadout()}>
+            {(content) => <ChartCursor x={content().x} top={30} bottom={220} />}
+          </Show>
+          <For each={readings()}>
+            {(reading) => (
+              <ChartDot
+                x={x(reading.sample.x)}
+                y={y(value(reading.sample.value, reading.entry.peak))}
+                color={reading.color}
+              />
+            )}
+          </For>
+          <ChartReadout
+            content={hoverReadout()}
+            width={width()}
+            height={250}
+            announce={hover.fromKeyboard()}
+          />
         </div>
         <label class="field repo-comparison__sample">
           Inspect an actual sample

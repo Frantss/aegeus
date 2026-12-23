@@ -80,15 +80,14 @@
   height: 3px;
   flex: none;
 }
+.repo-comparison .chart-host {
+  margin: 10px 0;
+}
 .repo-comparison__chart {
   display: block;
   width: 100%;
   height: auto;
-  margin: 10px 0;
   overflow: visible;
-}
-.repo-comparison__chart circle {
-  cursor: crosshair;
 }
 .repo-comparison__readout {
   font-size: 0.85rem;
