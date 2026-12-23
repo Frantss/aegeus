@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Aegeus · The Ship of Theseus</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --sea: #092f46;
+      --paper: #fbf4df;
+      --teal: #85e7cd;
+      --muted: #c2d5d8;
+      --line: #507286;
+      --serif: Baskerville,'Times New Roman',serif;
+      --margin: clamp(24px,5.5vw,112px);
+      --bar: clamp(68px,10svh,108px);
+      background: var(--sea);
+      color: var(--paper);
+      font:
+        16px/1.48 "Helvetica Neue",
+        Arial,
+        sans-serif;
+      scrollbar-color: var(--line) var(--sea);
+    }
+    body,
+    h1,
+    h2,
+    p,
+    figure {
+      margin: 0;
+    }
+    header,
+    footer {
+      position: fixed;
+      z-index: 2;
+      left: var(--margin);
+      right: var(--margin);
+      height: var(--bar);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header {
+      top: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    footer {
+      bottom: 0;
+      border-top: 1px solid var(--line);
+    }
+    header a:first-child {
+      font: 600 clamp(27px, 2.4vw, 42px) var(--serif);
+      letter-spacing: -0.05em;
+    }
+    a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      gap: 0.6em;
+      color: inherit;
+      text-decoration: none;
+    }
+    a:hover {
+      color: var(--teal);
+      text-decoration: underline;
+      text-underline-offset: 5px;
+    }
+    a:focus-visible {
+      outline: 3px solid var(--teal);
+      outline-offset: 3px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 36% 64%;
+      margin: 0 var(--margin);
+    }
+    figure {
+      grid-column: 2;
+      grid-row: 1;
+      position: sticky;
+      align-self: start;
+      top: var(--bar);
+      height: calc(100svh - 2 * var(--bar));
+      display: grid;
+      place-items: center;
+    }
+    canvas {
+      width: 106%;
+      max-height: 100%;
+      aspect-ratio: 850/730;
+      object-fit: contain;
+      position: absolute;
+      right: -4%;
+    }
+    #text {
+      grid-column: 1;
+      grid-row: 1;
+      margin-right: -4vw;
+    }
+    section {
+      min-height: 110svh;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      padding: var(--bar) 0;
+    }
+    section > div {
+      position: relative;
+      transition:
+        opacity 0.16s ease-out 0.13s,
+        transform 0.32s ease-out 0.1s;
+    }
+    section[inert] > div {
+      opacity: 0;
+      transform: translateY(18px);
+      transition-delay: 0s;
+    }
+    section:first-child,
+    section:last-child {
+      min-height: 100svh;
+    }
+    h1,
+    h2 {
+      font: normal clamp(50px, 6.55vw, 124px)/0.99 var(--serif);
+      letter-spacing: -0.052em;
+      text-wrap: balance;
+    }
+    h2 {
+      font-size: clamp(45px, 5.6vw, 110px);
+    }
+    em {
+      color: var(--teal);
+      letter-spacing: -0.03em;
+    }
+    p {
+      color: var(--muted);
+      font-size: clamp(17px, 1.34vw, 25px);
+      max-width: min(32ch, 95%);
+      margin-top: 1.5em;
+      text-wrap: pretty;
+      line-height: 1.55;
+    }
+    section a {
+      margin-top: 1em;
+      text-decoration: underline;
+      text-underline-offset: 5px;
+    }
+    code,
+    small,
+    output {
+      font:
+        clamp(12px, 0.94vw, 17px)/1.5 Menlo,
+        Consolas,
+        monospace;
+    }
+    small {
+      display: block;
+      color: var(--muted);
+      margin-bottom: 1.25rem;
+    }
+    .comparison {
+      max-width: 100%;
+      width: 30ch;
+      margin-top: 1.6rem;
+    }
+    .comparison div {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 15px;
+    }
+    .comparison i {
+      display: block;
+      background: var(--paper);
+      height: 8px;
+      margin: 5px 0 12px;
+      width: 35.2%;
+    }
+    .comparison i:last-child {
+      width: 100%;
+      background:
+        linear-gradient(
+          to right,
+          var(--paper) 30.83%,
+          var(--sea) 30.83% 31.5%,
+          transparent 31.5%
+        ),
+        repeating-linear-gradient(
+          125deg,
+          var(--teal) 0 2px,
+          transparent 2px 4px
+        );
+    }
+    output {
+      color: var(--teal);
+    }
+    #meter {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    #track {
+      width: min(22vw, 360px);
+      height: 2px;
+      background: var(--line);
+    }
+    #fill {
+      height: 100%;
+      background: var(--teal);
+      transform-origin: left;
+      transform: scaleX(0);
+    }
+    #next svg {
+      width: 18px;
+      height: 30px;
+      stroke: var(--teal);
+      stroke-width: 1.5;
+      fill: none;
+    }
+    header:before,
+    footer:before {
+      content: "";
+      position: absolute;
+      inset: 0 calc(-1 * var(--margin));
+      background: var(--sea);
+      z-index: -1;
+    }
+    @media (max-aspect-ratio: 1/1),
+      (max-width: 720px) and (orientation: portrait) {
+      :root {
+        --bar: clamp(54px,8svh,78px);
+        --drawing: min(46svh,82vw);
+      }
+      main {
+        display: block;
+      }
+      figure {
+        height: var(--drawing);
+        background: var(--sea);
+        margin: 0 calc(-1 * var(--margin));
+        z-index: 1;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        right: 0;
+      }
+      #text {
+        margin: calc(-1 * var(--drawing)) 0 0;
+      }
+      section {
+        padding: calc(var(--drawing) + var(--bar)) 0 var(--bar);
+      }
+      h1,
+      h2 {
+        font-size: min(12.6vw, 6.6svh);
+        line-height: 0.97;
+      }
+      h1 br,
+      h2 br {
+        display: none;
+      }
+      p {
+        font-size: clamp(16px, 2.05svh, 22px);
+        max-width: 39ch;
+        margin-top: 1em;
+        line-height: 1.4;
+      }
+      small {
+        margin-bottom: 0.7em;
+      }
+      #track {
+        display: none;
+      }
+      footer,
+      header {
+        font-size: 15px;
+      }
+      section a {
+        margin-top: 0.4em;
+      }
+    }
+    @media (max-height: 710px) and (orientation: portrait) {
+      :root {
+        --drawing: 37svh;
+      }
+      small,
+      .comparison {
+        display: none;
+      }
+      p {
+        margin-top: 12px;
+      }
+    }
+    @media (max-height: 535px) and (orientation: landscape) {
+      :root {
+        --bar: 48px;
+      }
+      h1,
+      h2 {
+        font-size: min(5.8vw, 10svh);
+      }
+      p {
+        font-size: 15px;
+        line-height: 1.3;
+        margin-top: 12px;
+      }
+      small,
+      .comparison {
+        display: none;
+      }
+      section a {
+        margin-top: 0;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      section > div {
+        transition: none;
+      }
+    }
+    @media (max-height: 340px),
+      (max-width: 550px) and (orientation: landscape) {
+      header,
+      footer {
+        position: relative;
+        left: auto;
+        right: auto;
+        margin: 0 var(--margin);
+      }
+      main {
+        display: block;
+      }
+      #text {
+        margin: 0;
+        mask: none;
+      }
+      figure {
+        top: 0;
+        height: 40svh;
+        background: var(--sea);
+        z-index: 1;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        right: 0;
+      }
+      section,
+      section:first-child,
+      section:last-child {
+        min-height: 70svh;
+        padding: 2rem 0;
+      }
+      h1 br,
+      h2 br {
+        display: none;
+      }
+    }
+  </style>
+  <header>
+    <a href="#ship">Aegeus</a
+    ><a href="https://github.com/Frantss/aegeus">GitHub ↗</a>
+  </header>
+  <main>
+    <figure>
+      <canvas
+        width="1700"
+        height="1460"
+        role="img"
+        aria-label="A twelve-part exploded drawing of a ship. The sail, mast, crossbeam, deck and hull separate in stages. Teal marks the replacements."
+      ></canvas>
+    </figure>
+    <div id="text">
+      <section id="ship" data-label="Scroll to explore Aegeus">
+        <h1>How much <br />of your code <br /><em>survives?</em></h1>
+        <p>
+          Aegeus reads your Git history and charts how long the lines you write
+          stay in your codebase.
+        </p>
+      </section>
+      <section id="origin" data-label="See contributions">
+        <small>Code age</small>
+        <h2>When was <br />it <em>written?</em></h2>
+        <p>
+          Aegeus groups lines by the date of their last change. Follow each
+          group over time to see how much of last year’s work is still in the
+          repository.
+        </p>
+      </section>
+      <section id="attribution" data-label="Find related files">
+        <small>Contributions</small>
+        <h2>Whose work <br /><em>remains?</em></h2>
+        <p>
+          Group lines by the author Git credits for their last edit. See how
+          each person’s contribution changes as the team rewrites code.
+        </p>
+      </section>
+      <section id="coupling" data-label="See a real example">
+        <small>File changes</small>
+        <h2>Which files <br /><em>change together?</em></h2>
+        <p>
+          Find the files you edit most often. Pick one and Aegeus shows which
+          other files tend to appear in the same commits.
+        </p>
+      </section>
+      <section id="growth" data-label="Explore your repository">
+        <small>Code survival · src/analysis</small>
+        <h2>What survived <br /><em>the rewrite?</em></h2>
+        <p>
+          When we rewrote Aegeus’s analysis engine, 550 of its original 628
+          lines survived. The other 1,234 lines in the new version were added or
+          edited.
+        </p>
+        <div class="comparison" aria-label="Line counts in src/analysis">
+          <div><code>e8aa816</code>628 lines</div>
+          <i></i>
+          <div><code>316f8c6</code>1,784 lines</div>
+          <i></i>
+        </div>
+      </section>
+      <section id="rebuilt" data-label="Back to the start">
+        <small>Dashboard and reports</small>
+        <h2>Explore <br /><em>your history.</em></h2>
+        <p>
+          Run Aegeus on a local Git repository. Browse the dashboard, save an
+          HTML report, or export a chart as a PNG.
+        </p>
+        <a href="https://github.com/Frantss/aegeus">View Aegeus on GitHub ↗</a>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <a href="#origin" id="next"
+      ><svg viewBox="0 0 20 36" aria-hidden="true">
+        <path d="M10 1V34M2 25L10 34L18 25" /></svg
+      ><span>Scroll to explore Aegeus</span></a
+    >
+    <div id="meter">
+      <div id="track"><div id="fill"></div></div>
+      <output>01 / 06</output>
+    </div>
+  </footer>
+  <script>
+    const canvas = document.querySelector("canvas");
+    const ctx = canvas.getContext("2d");
+    const sea = "#092f46",
+      ink = "#f9f2db",
+      dim = "#8faeba",
+      teal = "#85e7cd",
+      wash = "#155458",
+      navy = "#103a50";
+    const clamp = (x) => Math.max(0, Math.min(1, x));
+    function ease(x) {
+      x = clamp(x);
+      return x * x * x * (10 + x * (6 * x - 15));
+    }
+    const points = (count, fn) =>
+      Array.from({ length: count + 1 }, (_, i) => fn(i / count, i));
+    function line(pts, color = ink, weight = 1, fill = "") {
+      ctx.beginPath();
+      ctx.moveTo(...pts[0]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(...pts[i]);
+      if (fill) {
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = weight;
+        ctx.stroke();
+      }
+    }
+    function draw(t) {
+      ctx.setTransform(canvas.width / 850, 0, 0, canvas.height / 730, 0, 0);
+      ctx.clearRect(0, 0, 850, 730);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      const mobile = canvas.clientWidth < 550;
+      const edge = mobile ? 2.8 : 1.95;
+      const fine = mobile ? 1.55 : 1.08;
+      const move = (start, end) => ease((t - start) / (end - start));
+      const separate = (start, end, returnAt = 5 - end, finish = 5 - start) =>
+        move(start, end) - move(returnAt, finish);
+      const rig = separate(0, 0.86, 4.12, 5);
+      const cloth = separate(0.48, 1.19, 3.84, 4.46);
+      const beam = separate(0.66, 1.34, 3.67, 4.3);
+      const deck = separate(0.76, 1.43, 3.5, 4.08);
+      const deckEnds = separate(1.12, 1.8, 3.24, 3.78);
+      const rudder = separate(1.26, 1.85, 3.15, 3.68);
+      const keel = separate(1.39, 2.04, 2.97, 3.55);
+      const ends = separate(1.64, 2.23, 2.8, 3.34);
+      const refit = move(3.76, 4.44);
+      const rigY = 458 - 157 * rig;
+      const deckY = 458 - 119 * deck;
+      const aft = 42 * ends;
+      const repaired = move(2.1, 2.93);
+      function group(x, y, paint, opacity = 1) {
+        if (opacity <= 0) return;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.globalAlpha *= opacity;
+        paint();
+        ctx.restore();
+      }
+      function path(d, color = ink, width = edge, fill) {
+        const shape = new Path2D(d);
+        if (fill) {
+          ctx.fillStyle = fill;
+          ctx.fill(shape);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.stroke(shape);
+      }
+      function pin(x, y, r = 3.5, color = ink) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = sea;
+        ctx.fill();
+        ctx.lineWidth = fine;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+      function guide(x, y, u, v, alpha) {
+        if (alpha < 0.02 || Math.hypot(u - x, v - y) < 13) return;
+        group(
+          0,
+          0,
+          () => {
+            ctx.setLineDash([5, 6]);
+            path(`M${x} ${y}L${u} ${v}`, teal, fine);
+            ctx.setLineDash([]);
+            pin(x, y, 2.6, teal);
+            pin(u, v, 2.6, teal);
+          },
+          alpha * 0.8,
+        );
+      }
+      function draftingPlane() {
+        group(
+          0,
+          0,
+          () => {
+            for (let x = 41; x <= 809; x += 48) path(`M${x} 77V653`, dim, 0.75);
+            for (let y = 77; y <= 653; y += 48) path(`M41 ${y}H809`, dim, 0.75);
+          },
+          0.19,
+        );
+        group(
+          0,
+          0,
+          () => {
+            for (const x of [41, 809])
+              for (const y of [77, 653]) {
+                path(`M${x - 10} ${y}h20M${x} ${y - 10}v20`, dim, fine);
+              }
+            ctx.setLineDash([18, 5, 2, 5]);
+            path("M425 46V677 M24 543H826", dim, fine);
+          },
+          0.55,
+        );
+        group(
+          0,
+          0,
+          () => {
+            path(
+              "M88 430V652 M762 404V652 M88 636H762 M81 643L95 629 M755 643L769 629",
+              dim,
+              fine,
+            );
+            for (let x = 1; x < 16; x++)
+              path(`M${88 + (674 * x) / 16} 636v${x % 4 ? 4 : 9}`, dim, fine);
+          },
+          0.74 * (1 - keel),
+        );
+      }
+      function hull() {
+        const shift = 42 * ends;
+        const drop = 76 * keel;
+        guide(236, 543, 236 - shift, 543, ends);
+        guide(611, 543, 611 + shift, 543, ends);
+        for (const x of [293, 555]) guide(x, 586, x, 575 + drop, keel);
+        guide(709 + aft, 478, 709 + 86 * rudder, 478 + 118 * rudder, rudder);
+        group(0, drop, () => {
+          path(
+            "M181 581H678L631 600Q620 604 596 604H237Q212 604 181 581Z",
+            ink,
+            edge,
+            navy,
+          );
+          path("M204 590H653 M242 598H599", dim, fine);
+          group(
+            0,
+            0,
+            () => path("M321 582H472L455 598H305Z", teal, fine, wash),
+            move(3.32, 3.94),
+          );
+        });
+        group(-shift, 0, () => {
+          path(
+            "M84 420Q109 498 166 502H235V535H247V581H181L137 591H48L62 580L128 565Q90 528 84 420Z",
+            ink,
+            edge,
+            navy,
+          );
+          path(
+            "M93 457Q121 516 171 516H235 M107 505Q144 548 193 548H247 M129 565L180 581 M79 584H159",
+            dim,
+            fine,
+          );
+          path("M128 520Q152 508 175 531Q153 537 128 520Z", ink, fine, sea);
+          pin(152, 524, 5.4);
+          pin(219, 527);
+          pin(229, 565);
+        });
+        group(aft, 0, () => {
+          path(
+            "M612 502Q750 503 739 437Q736 419 715 405Q778 415 764 459Q753 537 678 581H600V535H612Z",
+            ink,
+            edge,
+            navy,
+          );
+          path(
+            "M612 516Q756 515 750 438 M600 548Q723 548 756 455 M727 412Q753 420 757 439",
+            dim,
+            fine,
+          );
+          path("M714 405Q739 396 763 421L742 418Z", ink, fine, sea);
+          pin(628, 527);
+          pin(619, 565);
+          pin(709, 478, 5);
+          group(
+            0,
+            0,
+            () =>
+              path(
+                "M644 563Q680 556 713 535L700 552Q677 566 635 575Z",
+                teal,
+                fine,
+                wash,
+              ),
+            move(4.27, 4.85),
+          );
+        });
+        path("M235 502H612V535H600V581H247V535H235Z", ink, edge, navy);
+        for (const y of [516, 548, 564])
+          path(
+            `M${y === 516 ? 235 : 247} ${y}H${y === 516 ? 612 : 600}`,
+            dim,
+            fine,
+          );
+        for (let x = 264; x < 610; x += 32) pin(x, 532, 4.7);
+        for (const [x, y, w, time] of [
+          [247, 548, 118, 1.8],
+          [467, 564, 133, 2.62],
+          [365, 548, 92, 3.88],
+          [457, 548, 143, 4.91],
+        ]) {
+          group(
+            x,
+            y,
+            () => {
+              path(`M0 0H${w}V16H0Z`, teal, fine, wash);
+              for (let i = 4; i < w - 11; i += 9)
+                path(`M${i} 14l10 -12`, teal, fine);
+            },
+            move(time - 0.46, time),
+          );
+        }
+        group(709 + 86 * rudder, 478 + 118 * rudder, () => {
+          ctx.rotate(1.34 * rudder);
+          path("M-10 -18L0 -22L44 69L65 124L48 133L21 72Z", ink, edge, navy);
+          path("M0 0L55 123 M22 73L43 68", dim, fine);
+          pin(0, 0, 4);
+        });
+      }
+      function platforms() {
+        for (const x of [243, 589]) guide(x, deckY + 49, x, 497, deck);
+        for (const x of [330, 520])
+          guide(
+            x,
+            deckY + 21,
+            x + Math.sign(x - 425) * 48 * deckEnds,
+            deckY + 21,
+            deckEnds,
+          );
+        for (const side of [-1, 0, 1]) {
+          group(425 + side * (190 + 48 * deckEnds), deckY, () => {
+            const profile =
+              side === -1
+                ? "M-95 -9L95 0V44H-70Z"
+                : side === 1
+                  ? "M-95 0L95 -9L70 44H-95Z"
+                  : "M-95 0H95V44H-95Z";
+            const shape = new Path2D(profile);
+            const changed = move(
+              2.02 + (side + 1) * 0.22,
+              2.46 + (side + 1) * 0.22,
+            );
+            path(profile, ink, edge, navy);
+            group(0, 0, () => path(profile, teal, edge, wash), changed);
+            ctx.save();
+            ctx.clip(shape);
+            const color = changed > 0.5 ? teal : ink;
+            path("M-96 9H96 M-96 35H96", color, fine);
+            for (let i = -2; i <= 2; i++) {
+              const x = i * 31;
+              path(`M${x - 9} 31V13h18v18Z`, dim, fine, sea);
+              group(x, 22, () => pin(0, 0, 5, teal), changed);
+            }
+            ctx.restore();
+            path("M-72 -9H72 M-72 -9V0 M-24 -9V0 M24 -9V0 M72 -9V0", ink, fine);
+          });
+        }
+      }
+      function rigging(x, y, size, main) {
+        const spread = main ? cloth : 0;
+        const sparLift = main ? beam : 0;
+        const outline = main ? ink : teal;
+        group(x, y, () => {
+          ctx.scale(size, size);
+          group(
+            0,
+            0,
+            () => {
+              path(
+                "M-233 0L0 -242L233 0 M-199 -207L-216 0 M199 -207L216 0",
+                dim,
+                fine,
+              );
+              path("M-194 -211L0 -240L194 -211", outline, fine);
+            },
+            1 - spread,
+          );
+          const mastTop = -211 + 38 * sparLift;
+          path(`M-5 0L-3 ${mastTop}H3L5 0Z`, outline, edge, navy);
+          path(`M-15 0H15 M-7 -17H7 M-6 ${mastTop + 9}H6`, outline, edge);
+          const sparY = -211 - 22 * sparLift;
+          guide(0, sparY + 7, 0, mastTop - 5, sparLift);
+          group(0, sparY, () => {
+            path("M-3 -3V-46H3V-3Z", outline, edge, navy);
+            if (main)
+              path(
+                "M3 -46Q27 -57 51 -44T104 -42Q77 -24 49 -32T3 -28Z",
+                teal,
+                fine,
+                wash,
+              );
+            path("M-210 -3H210V3H-210Z", outline, edge, navy);
+            for (const side of [-1, 1]) pin(198 * side, 0, 4, outline);
+          });
+          for (const side of [-1, 1]) {
+            const offset = side * 81 * spread;
+            const drop = 24 * spread;
+            guide(9 * side, -133, offset - 30 + side * 4, -133, spread);
+            guide(142 * side, sparY + 6, 142 * side, -213 + drop, spread);
+            group(offset, drop, () => {
+              const point = (u, v) => {
+                const bow = Math.sin(Math.PI * v);
+                const across = side * u;
+                return [
+                  across * (178 + 11 * v) - 32 * bow - 7 * v,
+                  -207 + v * (148 + 20 * u * u) - 6 * across,
+                ];
+              };
+              const patch = (a, b, c, d, fill, color, weight) => {
+                const border = [
+                  ...points(10, (v) => point(a, c + (d - c) * v)),
+                  ...points(12, (u) => point(a + (b - a) * u, d)),
+                  ...points(10, (v) => point(b, d - (d - c) * v)),
+                  ...points(12, (u) => point(b - (b - a) * u, c)),
+                ];
+                line(border, color, weight, fill);
+              };
+              patch(0, 1, 0, 1, main ? navy : wash, outline, edge);
+              if (main) {
+                const changes =
+                  side < 0
+                    ? [
+                        [0.5, 1, 0, 0.5, 0.95],
+                        [0.25, 0.5, 0.5, 1, 2.83],
+                      ]
+                    : [
+                        [0, 0.25, 0.5, 1, 1.88],
+                        [0.5, 0.75, 0, 0.5, 3.73],
+                        [0.75, 1, 0.5, 1, 4.9],
+                      ];
+                for (const [a, b, c, d, time] of changes)
+                  group(
+                    0,
+                    0,
+                    () => patch(a, b, c, d, "#196463", teal, fine),
+                    move(time - 0.46, time),
+                  );
+              }
+              for (const u of [0.25, 0.5, 0.75])
+                line(
+                  points(22, (v) => point(u, v)),
+                  main ? dim : teal,
+                  fine,
+                );
+              for (const v of [0.5, 0.945])
+                line(
+                  points(18, (u) => point(u, v)),
+                  outline,
+                  fine,
+                );
+              for (const u of [0.08, 0.5, 0.92])
+                pin(...point(u, 0.035), 2.7, outline);
+            });
+          }
+        });
+      }
+      draftingPlane();
+      hull();
+      platforms();
+      const mastX = 425 + 77 * refit;
+      const scale = 1 - 0.235 * refit;
+      for (const x of [369, 481]) guide(x, rigY + 5, x, deckY - 14, rig);
+      rigging(mastX, rigY, scale, true);
+      group(0, 0, () => rigging(240, rigY - 5, 0.38, false), move(4.28, 4.86));
+    }
+    const sections = [...document.querySelectorAll("section")];
+    const panels = sections.map((section) => {
+      const panel = document.createElement("div");
+      panel.append(...section.childNodes);
+      section.append(panel);
+      return panel;
+    });
+    const next = document.querySelector("#next");
+    const reduced = matchMedia("(prefers-reduced-motion:reduce)");
+    const output = document.querySelector("output");
+    const fill = document.querySelector("#fill");
+    let centers = [],
+      position = 0,
+      goal = 0,
+      active = -1,
+      pending = 0,
+      previousTime = 0;
+    function paint(now) {
+      pending = 0;
+      const elapsed = previousTime ? Math.min(now - previousTime, 48) : 16;
+      previousTime = now;
+      const distance = goal - position;
+      position =
+        reduced.matches || Math.abs(distance) < 0.001
+          ? goal
+          : goal - distance * Math.exp(-elapsed / 72);
+      draw(reduced.matches ? Math.round(position) : position);
+      if (position !== goal) pending = requestAnimationFrame(paint);
+      else previousTime = 0;
+    }
+    function update() {
+      const center = scrollY + innerHeight / 2;
+      let lower = 0;
+      while (lower < sections.length - 2 && center > centers[lower + 1])
+        lower++;
+      goal =
+        lower +
+        clamp(
+          (center - centers[lower]) / (centers[lower + 1] - centers[lower]),
+        );
+      const index = Math.round(goal);
+      const compact = matchMedia(
+        "(max-height:340px),(max-width:550px) and (orientation:landscape)",
+      ).matches;
+      panels.forEach((panel, i) => {
+        sections[i].inert = !compact && i !== index;
+        panel.style.translate = compact
+          ? "none"
+          : "0 " +
+            Math.max(
+              -innerHeight * 0.65,
+              Math.min(innerHeight * 0.65, center - centers[i]),
+            ) +
+            "px";
+      });
+      fill.style.transform = `scaleX(${goal / (sections.length - 1)})`;
+      if (index !== active) {
+        active = index;
+        next.href = "#" + sections[(index + 1) % sections.length].id;
+        next.querySelector("span").textContent = sections[index].dataset.label;
+        next.querySelector("svg").style.transform =
+          index === sections.length - 1 ? "rotate(180deg)" : "";
+        output.textContent = `0${index + 1} / 06`;
+      }
+      if (!pending) pending = requestAnimationFrame(paint);
+    }
+    function measure() {
+      const scale = Math.min(
+        2.5,
+        2 * Math.min(canvas.clientWidth / 850, canvas.clientHeight / 730),
+      );
+      canvas.width = Math.round(850 * scale);
+      canvas.height = Math.round(730 * scale);
+      centers = sections.map((s) => s.offsetTop + s.offsetHeight / 2);
+      update();
+    }
+    let travel = 0;
+    function stopTravel() {
+      cancelAnimationFrame(travel);
+      travel = 0;
+    }
+    for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+      addEventListener(event, stopTravel, { passive: true });
+    }
+    next.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+        return;
+      event.preventDefault();
+      const target = (active + 1) % sections.length;
+      const start = scrollY;
+      const end = centers[target] - innerHeight / 2;
+      if (reduced.matches || target === 0) {
+        scrollTo(0, end);
+        if (!target) position = 0;
+        return;
+      }
+      const began = performance.now();
+      function advance(now) {
+        const fraction = clamp((now - began) / 1250);
+        const destination = centers[target] - innerHeight / 2;
+        scrollTo(
+          0,
+          start +
+            (destination - start) * fraction * fraction * (3 - 2 * fraction),
+        );
+        travel = fraction < 1 ? requestAnimationFrame(advance) : 0;
+      }
+      travel = requestAnimationFrame(advance);
+    });
+    addEventListener("scroll", update, { passive: true });
+    addEventListener("resize", measure);
+    reduced.addEventListener("change", update);
+    measure();
+    position = goal;
+  </script>
+</html>
