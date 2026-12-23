@@ -307,12 +307,13 @@ export function Overview(props: OverviewProps) {
         </div>
         <Show when={stat() === "lines"}>
           <div
-            class="overview-modes"
+            class="seg overview-modes"
             role="group"
             aria-label="Lines of code view"
           >
             <button
               type="button"
+              class="seg-button"
               aria-pressed={linesView() === "history" ? "true" : "false"}
               onClick={() => setLinesView("history")}
             >
@@ -320,6 +321,7 @@ export function Overview(props: OverviewProps) {
             </button>
             <button
               type="button"
+              class="seg-button"
               aria-pressed={linesView() === "extensions" ? "true" : "false"}
               onClick={() => setLinesView("extensions")}
             >
@@ -327,6 +329,7 @@ export function Overview(props: OverviewProps) {
             </button>
             <button
               type="button"
+              class="seg-button"
               aria-pressed={linesView() === "milestones" ? "true" : "false"}
               onClick={() => setLinesView("milestones")}
             >
@@ -335,9 +338,14 @@ export function Overview(props: OverviewProps) {
           </div>
         </Show>
         <Show when={stat() === "authors" && activity()}>
-          <div class="overview-modes" role="group" aria-label="Authors view">
+          <div
+            class="seg overview-modes"
+            role="group"
+            aria-label="Authors view"
+          >
             <button
               type="button"
+              class="seg-button"
               aria-pressed={authorsView() === "history" ? "true" : "false"}
               onClick={() => setAuthorsView("history")}
             >
@@ -345,6 +353,7 @@ export function Overview(props: OverviewProps) {
             </button>
             <button
               type="button"
+              class="seg-button"
               aria-pressed={authorsView() === "activity" ? "true" : "false"}
               onClick={() => setAuthorsView("activity")}
             >
@@ -354,12 +363,13 @@ export function Overview(props: OverviewProps) {
         </Show>
         <Show when={stat() === "halfLife" && origins()?.length}>
           <div
-            class="overview-modes"
+            class="seg overview-modes"
             role="group"
             aria-label="Code half-life view"
           >
             <button
               type="button"
+              class="seg-button"
               aria-pressed={survivalView() === "overall" ? "true" : "false"}
               onClick={() => setSurvivalView("overall")}
             >
@@ -367,6 +377,7 @@ export function Overview(props: OverviewProps) {
             </button>
             <button
               type="button"
+              class="seg-button"
               aria-pressed={survivalView() === "categories" ? "true" : "false"}
               onClick={() => setSurvivalView("categories")}
             >

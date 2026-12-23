@@ -18,33 +18,15 @@
   color: var(--muted);
   font-size: 0.75rem;
 }
-.activity-toolbar label,
 .activity-years {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.78rem;
-}
-.activity-toolbar select,
-.activity-toolbar button {
-  min-height: 44px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 0 9px;
-  font: inherit;
+  gap: 2px;
+  font-size: var(--control-font-size);
+  font-variant-numeric: tabular-nums;
 }
 .activity-toolbar select {
   max-width: 180px;
-}
-.activity-toolbar button {
-  min-width: 44px;
-  cursor: pointer;
-}
-.activity-toolbar button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 .activity-map {
   margin-top: 14px;

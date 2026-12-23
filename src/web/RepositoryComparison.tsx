@@ -79,7 +79,7 @@ export function RepositoryComparison(props: {
           <p>All observed samples, each repository on its own timeline</p>
         </div>
         <div class="repo-comparison__controls">
-          <label>
+          <label class="field">
             Metric
             <select
               value={metric()}
@@ -91,7 +91,7 @@ export function RepositoryComparison(props: {
               <option value="authors">Authors with surviving lines</option>
             </select>
           </label>
-          <label>
+          <label class="field">
             Timeline
             <select
               value={alignment()}
@@ -103,7 +103,7 @@ export function RepositoryComparison(props: {
               <option value="elapsed">Since first sample</option>
             </select>
           </label>
-          <label>
+          <label class="field">
             Scale
             <select
               value={scale()}
@@ -278,7 +278,7 @@ export function RepositoryComparison(props: {
             )}
           </For>
         </svg>
-        <label class="repo-comparison__sample">
+        <label class="field repo-comparison__sample">
           Inspect an actual sample
           <select
             value={readout() ? selected()! : ""}

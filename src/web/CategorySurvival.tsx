@@ -117,7 +117,7 @@ export function CategorySurvival(props: {
   return (
     <section class="category-survival" aria-label="Code longevity by category">
       <div class="category-survival-controls">
-        <label>
+        <label class="field">
           Category{" "}
           <select
             value={group()?.kind ?? ""}
@@ -134,7 +134,7 @@ export function CategorySurvival(props: {
         </label>
         <For each={[0, 1]}>
           {(index) => (
-            <label>
+            <label class="field">
               {index === 0 ? "First" : "Compare with"}{" "}
               <select
                 value={selected()[index]?.label ?? ""}

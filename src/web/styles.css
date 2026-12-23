@@ -1,10 +1,36 @@
 /* Colors come from the selected theme (src/charts/themes.ts), injected before this sheet. */
 :root {
-  --radius: 3px;
+  --radius: 8px;
+  --radius-inner: 6px;
+  --radius-popover: 10px;
+  --radius-surface: 12px;
+  --control-height: 32px;
+  --control-padding: 12px;
+  --control-font-size: 0.8125rem;
+  --control-hover: color-mix(in srgb, var(--ink) 4%, var(--surface));
+  --control-shadow: 0 1px 1px rgb(0 0 0 / 0.04);
+  --track: color-mix(in srgb, var(--ink) 5%, transparent);
+  --surface-shadow: 0 0 0 1px rgb(0 0 0 / 0.035), 0 1px 3px rgb(0 0 0 / 0.06);
   --gutter: clamp(1rem, 4vw, 2.5rem);
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  --control-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --control-shadow: none;
+  }
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-height: 40px;
+  }
 }
 
 *,
@@ -29,7 +55,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -38,7 +65,7 @@ button {
   touch-action: manipulation;
 }
 
-:where(a, button, input, [tabindex]):focus-visible {
+:where(a, button, input, select, [tabindex]):focus-visible {
   outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
@@ -157,94 +184,153 @@ main:focus {
   font-variant-numeric: tabular-nums;
 }
 
+/* Controls: buttons, selects and menu triggers share one box. */
+
+.button,
+select {
+  height: var(--control-height);
+  max-width: 100%;
+  padding: 0 var(--control-padding);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  box-shadow: var(--control-shadow);
+  color: var(--ink);
+  font-size: var(--control-font-size);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  min-height: 36px;
-  padding: 0 0.85rem;
-  border: 1px solid var(--ink);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 550;
-  line-height: 1.2;
+  gap: 6px;
+  line-height: 1;
   text-align: center;
   text-decoration: none;
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease;
+  white-space: nowrap;
 }
 
-.button:hover {
-  background: var(--chip);
+select {
+  appearance: none;
+  min-width: 0;
+  padding-right: 30px;
+  /* A chevron drawn from two strokes, so it follows the theme's muted ink. */
+  --caret-stroke:
+    transparent calc(50% - 0.75px), var(--muted) calc(50% - 0.75px),
+    var(--muted) calc(50% + 0.75px), transparent calc(50% + 0.75px);
+  background-image:
+    linear-gradient(45deg, var(--caret-stroke)),
+    linear-gradient(-45deg, var(--caret-stroke));
+  background-position:
+    right 16px center,
+    right 12px center;
+  background-repeat: no-repeat;
+  background-size: 4px 4px;
+  line-height: calc(var(--control-height) - 2px);
+  text-overflow: ellipsis;
+}
+
+:is(.button, select):hover:not(:disabled) {
+  border-color: var(--control);
+  background-color: var(--control-hover);
+}
+
+:is(.button, select):disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: default;
 }
 
 .button-primary {
   border-color: var(--accent);
-  background: var(--accent);
+  background-color: var(--accent);
   color: var(--on-accent);
 }
 
-.button-primary:hover {
+.button-primary:hover:not(:disabled) {
   border-color: var(--accent-ink);
-  background: var(--accent-ink);
+  background-color: var(--accent-ink);
 }
 
-.button-quiet {
-  border-color: var(--rule-strong);
-  background: var(--surface);
+.button-ghost {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
 }
 
-.button-quiet:hover {
-  border-color: var(--control);
-  background: var(--chip);
+.button-ghost:hover:not(:disabled),
+.button-ghost[aria-expanded="true"] {
+  border-color: transparent;
+  background-color: var(--chip);
 }
 
-.button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+.button-icon {
+  width: var(--control-height);
+  padding: 0;
+  font-size: 1rem;
 }
 
-.button-primary:disabled:hover {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.button-quiet:disabled:hover {
-  border-color: var(--control);
-  background: transparent;
-}
-
-.text-button {
-  appearance: none;
+/* A label beside its control. */
+.field {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 0.45rem;
-  border: 0;
-  border-radius: 2px;
-  background: transparent;
-  color: var(--accent-ink);
-  font-size: 0.82rem;
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 
-.text-button:hover {
+/* One choice from a few: a track of pressed buttons. */
+.seg {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  max-width: 100%;
+  height: var(--control-height);
+  padding: 2px;
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--track);
+  scrollbar-width: none;
+}
+
+.seg-button {
+  flex: none;
+  height: calc(var(--control-height) - 4px);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--control-font-size);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.seg-button:hover {
   color: var(--ink);
 }
 
-.text-button:disabled {
-  color: var(--muted);
-  text-decoration: none;
-  cursor: default;
+.seg-button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--rule-strong),
+    0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+.seg-button:focus-visible {
+  outline-offset: -2px;
 }
 
 .link-button {
@@ -327,17 +413,6 @@ main:focus {
   position: relative;
 }
 
-.dash-actions .button-quiet {
-  border-color: transparent;
-  background: transparent;
-}
-
-.dash-actions .button-quiet:hover,
-.dash-actions .button-quiet[aria-expanded="true"] {
-  border-color: transparent;
-  background: var(--chip);
-}
-
 .menu-icon {
   fill: none;
   stroke: currentColor;
@@ -361,10 +436,10 @@ main:focus {
   z-index: 20;
   min-width: 15rem;
   margin: 0;
-  padding: 0.3rem;
+  padding: 4px;
   list-style: none;
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--radius-popover);
   background: var(--surface);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
 }
@@ -377,13 +452,13 @@ main:focus {
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 36px;
-  padding: 0 0.7rem;
+  min-height: 32px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--ink);
-  font-size: 0.875rem;
+  font-size: var(--control-font-size);
   text-align: left;
   cursor: pointer;
 }
@@ -409,11 +484,9 @@ main:focus {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-surface);
   background: var(--surface);
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.035),
-    0 1px 3px rgb(0 0 0 / 0.06);
+  box-shadow: var(--surface-shadow);
 }
 
 .text-tabs {
@@ -448,11 +521,6 @@ main:focus {
 .text-tab[aria-selected="true"] {
   border-bottom-color: var(--ink);
   color: var(--ink);
-}
-
-.text-tab:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
 }
 
 .card-body {
@@ -520,11 +588,6 @@ main:focus {
 
 .stat[aria-selected="true"] {
   background: var(--chip);
-}
-
-.stat:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
 }
 
 .stat-label {
@@ -603,38 +666,6 @@ main:focus {
   margin: 0;
   color: var(--muted);
   font-size: 0.875rem;
-}
-
-.seg {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--chip);
-}
-
-.seg-button {
-  white-space: nowrap;
-  min-height: 30px;
-  padding: 0 0.75rem;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 550;
-  cursor: pointer;
-}
-
-.seg-button:hover {
-  color: var(--ink);
-}
-
-.seg-button[aria-pressed="true"] {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 0 0 1px var(--rule-strong);
 }
 
 .chart-host {
@@ -1156,18 +1187,6 @@ main:focus {
 
   .overview-panel {
     padding-inline: 1rem;
-  }
-
-  .seg {
-    display: flex;
-    flex-wrap: nowrap;
-    max-width: 100%;
-    overflow-x: auto;
-  }
-
-  .seg-button {
-    flex: none;
-    padding: 0 0.55rem;
   }
 }
 

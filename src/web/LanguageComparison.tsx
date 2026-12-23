@@ -63,10 +63,10 @@ export function LanguageComparison(props: {
   };
   const color = (i: number) => getTheme(props.theme).chart.categorical[i]!;
   return (
-    <section class="card language-comparison" aria-label="Extension comparison">
+    <section class="language-comparison" aria-label="Extension comparison">
       <div class="comparison-heading">
         <h2>Extension comparison</h2>
-        <label>
+        <label class="field">
           Measurement{" "}
           <select
             value={mode()}
@@ -91,7 +91,7 @@ export function LanguageComparison(props: {
         <div class="comparison-selects">
           <For each={[0, 1]}>
             {(position) => (
-              <label>
+              <label class="field">
                 <span style={{ color: color(position) }}>●</span>{" "}
                 {position === 0 ? "First family" : "Second family"}{" "}
                 <select

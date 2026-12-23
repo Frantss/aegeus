@@ -265,7 +265,7 @@ export function ActivityHeatmap(props: {
           <strong>Contributor activity</strong>
           <div>{activityPolicyLabel(props.activity.policy)}</div>
         </div>
-        <label>
+        <label class="field">
           Contributor{" "}
           <select
             value={selected()}
@@ -280,6 +280,7 @@ export function ActivityHeatmap(props: {
         <div class="activity-years">
           <button
             type="button"
+            class="button button-ghost button-icon"
             aria-label="Previous year"
             disabled={currentYear() <= new Date(start()).getUTCFullYear()}
             onClick={() => setYear(currentYear() - 1)}
@@ -289,6 +290,7 @@ export function ActivityHeatmap(props: {
           <strong>{currentYear()}</strong>
           <button
             type="button"
+            class="button button-ghost button-icon"
             aria-label="Next year"
             disabled={currentYear() >= new Date(end()).getUTCFullYear()}
             onClick={() => setYear(currentYear() + 1)}
