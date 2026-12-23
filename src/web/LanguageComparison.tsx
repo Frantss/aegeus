@@ -5,6 +5,7 @@ import { getTheme, type ThemeName } from "../charts";
 import { formatCount, formatDate } from "./data";
 import { snapshotTimes, timeFraction } from "./overview";
 import { extensionChoices, pairValues } from "./comparison-data";
+import { useElementWidth } from "./components";
 import "./comparison.css";
 
 export function LanguageComparison(props: {
@@ -12,6 +13,8 @@ export function LanguageComparison(props: {
   theme: ThemeName;
   selected: number;
 }) {
+  const [width, measure] = useElementWidth(880);
+  const plotRight = () => Math.max(100, width() - 16);
   const choices = createMemo(() => extensionChoices(props.data.exts));
   const [first, setFirst] = createSignal<string | null>(null);
   const [second, setSecond] = createSignal<string | null>(null);
@@ -47,7 +50,10 @@ export function LanguageComparison(props: {
           : (v[which] / maximum()) * 100;
       return amount === null
         ? null
-        : { x: 50 + timeFraction(times(), i) * 900, y: 210 - amount * 1.8 };
+        : {
+            x: 50 + timeFraction(times(), i) * (plotRight() - 50),
+            y: 210 - amount * 1.8,
+          };
     });
   const segments = (which: "first" | "second") => {
     const result: string[] = [];
@@ -63,7 +69,11 @@ export function LanguageComparison(props: {
   };
   const color = (i: number) => getTheme(props.theme).chart.categorical[i]!;
   return (
-    <section class="language-comparison" aria-label="Extension comparison">
+    <section
+      class="language-comparison"
+      aria-label="Extension comparison"
+      ref={measure}
+    >
       <div class="comparison-heading">
         <h2>Extension comparison</h2>
         <label class="field">
@@ -126,8 +136,8 @@ export function LanguageComparison(props: {
             : "Lines in each selected family."}
         </p>
         <svg
-          class="comparison-chart"
-          viewBox="0 0 1000 240"
+          class="comparison-chart chart-plot"
+          viewBox={`0 0 ${width()} 240`}
           role="img"
           aria-label="Selected extension families over sampled history"
         >
@@ -136,18 +146,12 @@ export function LanguageComparison(props: {
               <g>
                 <line
                   x1="50"
-                  x2="950"
+                  x2={plotRight()}
                   y1={210 - tick * 1.8}
                   y2={210 - tick * 1.8}
                   stroke={getTheme(props.theme).chart.grid}
                 />
-                <text
-                  x="44"
-                  y={214 - tick * 1.8}
-                  text-anchor="end"
-                  fill={getTheme(props.theme).chart.mutedInk}
-                  font-size="12"
-                >
+                <text x="44" y={214 - tick * 1.8} text-anchor="end">
                   {mode() === "share"
                     ? `${tick}%`
                     : formatCount((maximum() * tick) / 100)}
@@ -171,8 +175,8 @@ export function LanguageComparison(props: {
             )}
           </For>
           <line
-            x1={50 + timeFraction(times(), index()) * 900}
-            x2={50 + timeFraction(times(), index()) * 900}
+            x1={50 + timeFraction(times(), index()) * (plotRight() - 50)}
+            x2={50 + timeFraction(times(), index()) * (plotRight() - 50)}
             y1="30"
             y2="210"
             stroke={getTheme(props.theme).chart.mutedInk}

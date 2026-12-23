@@ -60,6 +60,7 @@
   position: absolute;
   top: 7.5%;
   height: 85%;
+  border-radius: 2px;
   opacity: 0.35;
 }
 .share-shift-value {
@@ -105,7 +106,6 @@
   display: block;
   width: 100%;
   height: auto;
-  min-height: 160px;
 }
 .comparison-readout {
   display: flex;
