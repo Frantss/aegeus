@@ -3,64 +3,70 @@ import { createSignal, onCleanup } from "solid-js";
 const command = "npx aegeus@next serve .";
 
 export function QuickStart() {
-  const [agent, setAgent] = createSignal(false);
-  const [feedback, setFeedback] = createSignal("");
-  const text = () =>
-    agent()
-      ? `Analyze this repo using ${new URL("/SKILL.md", location.href)}`
-      : command;
+  const [copied, setCopied] = createSignal<"command" | "prompt" | null>(null);
+  const [manual, setManual] = createSignal("");
   let reset: number;
-  let snippet!: HTMLElement;
   onCleanup(() => clearTimeout(reset));
 
-  function choose(prompt: boolean) {
-    setAgent(prompt);
-    setFeedback("");
-  }
-
-  async function copy() {
-    const value = text();
+  async function copy(kind: "command" | "prompt") {
+    const value =
+      kind === "command"
+        ? command
+        : `Analyze this repo using ${new URL("/SKILL.md", location.href)}`;
     clearTimeout(reset);
+    setCopied(null);
+    setManual("");
     try {
       await navigator.clipboard.writeText(value);
-      if (value !== text()) return;
-      setFeedback("Copied");
+      setCopied(kind);
+      reset = window.setTimeout(() => setCopied(null), 2400);
     } catch {
-      if (value !== text()) return;
-      window.getSelection()?.selectAllChildren(snippet);
-      setFeedback("Copy manually");
+      setManual(value);
     }
-    reset = window.setTimeout(() => setFeedback(""), 3000);
   }
 
   return (
     <div class="quick-start" role="group" aria-label="Run Aegeus">
-      <div class="actions">
-        <button
-          type="button"
-          aria-pressed={agent() ? "false" : "true"}
-          onClick={() => choose(false)}
-        >
-          Terminal
-        </button>
-        <button
-          type="button"
-          aria-pressed={agent() ? "true" : "false"}
-          onClick={() => choose(true)}
-        >
-          Agent prompt
-        </button>
-        <button type="button" class="copy" onClick={copy} aria-live="polite">
-          {feedback() || "Copy"}
-        </button>
-      </div>
-      <code
-        ref={(element) => {
-          snippet = element;
-        }}
+      <button
+        class="command"
+        type="button"
+        aria-label="Copy run command"
+        onClick={() => copy("command")}
       >
-        {text()}
-      </code>
+        <span aria-hidden="true">$</span>
+        <code>{command}</code>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d={
+              copied() === "command"
+                ? "M4 12l5 5L20 6"
+                : "M8 8h12v13H8z M4 16V3h12"
+            }
+          />
+        </svg>
+      </button>
+      <div class="agent-action">
+        <button type="button" onClick={() => copy("prompt")}>
+          {copied() === "prompt" ? "Prompt copied" : "Copy agent prompt"}
+        </button>
+        <a href="/SKILL.md">View skill</a>
+      </div>
+      <span role="status">
+        {copied() === "command"
+          ? "Command copied"
+          : copied() === "prompt"
+            ? "Prompt copied"
+            : ""}
+      </span>
+      <label hidden={!manual()}>
+        Copy manually
+        <input
+          readonly
+          value={manual()}
+          onFocus={(event) => event.currentTarget.select()}
+          onClick={(event) => event.currentTarget.select()}
+        />
+      </label>
     </div>
   );
 }

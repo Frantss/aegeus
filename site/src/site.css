@@ -153,47 +153,80 @@ section a {
   margin-top: clamp(16px, 3svh, 36px);
   width: min(100%, 26rem);
 }
-.actions {
-  display: flex;
-  align-items: center;
-  gap: clamp(10px, 1.4vw, 22px);
-  border-bottom: 1px solid var(--line);
-}
-.actions button {
+.quick-start button {
   cursor: pointer;
   background: none;
   border: 0;
   padding: 0;
   min-height: 44px;
-  color: var(--muted);
+  color: var(--teal);
+  font: inherit;
+}
+.quick-start .command {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: clamp(48px, 7svh, 64px);
+  gap: clamp(7px, 1vw, 16px);
+  padding: 0 clamp(10px, 1.25vw, 20px);
+  background: #062438;
+  border: 1px solid #648b98;
+  border-radius: 6px;
   font:
-    500 clamp(13px, 1.1vw, 16px)/1.2 "Helvetica Neue",
-    Arial,
-    sans-serif;
+    16px Menlo,
+    monospace;
 }
-.actions button[aria-pressed="true"] {
+.command:hover,
+.command:focus-visible {
+  border-color: var(--teal);
+}
+.command code {
   color: var(--paper);
-  box-shadow: inset 0 -2px var(--teal);
+  font-size: clamp(13px, 1.22vw, 18px);
+  user-select: all;
 }
-.actions .copy {
+.command svg {
   margin-left: auto;
-  padding: 0 14px;
-  color: var(--sea);
-  background: var(--teal);
-  font-weight: 600;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
-.actions button:hover {
+.agent-action {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: clamp(14px, 1.08vw, 16px);
+  padding-top: 3px;
+}
+.agent-action a {
+  margin: 0;
+  color: var(--muted);
+  text-decoration: none;
+}
+.agent-action a:before {
+  content: "";
+  height: 1em;
+  border-left: 1px solid var(--line);
+  margin-right: 6px;
+}
+.agent-action :is(button, a):hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.quick-start code {
-  display: flex;
-  align-items: center;
-  min-height: 4.5em;
-  font-size: clamp(13px, 1.1vw, 16px);
-  overflow-wrap: anywhere;
-  user-select: all;
-  border-bottom: 1px solid var(--line);
+.quick-start [role="status"] {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.quick-start input {
+  width: 100%;
+  font-size: 16px;
 }
 code,
 small,
@@ -387,7 +420,8 @@ footer:before {
   }
 }
 @media (scripting: none) {
-  .actions {
+  .agent-action,
+  .command svg {
     display: none;
   }
 }
