@@ -41,5 +41,5 @@
   "engines": {
     "bun": "1.5.x"
   },
-  "packageManager": "pnpm@12.5.1"
+  "packageManager": "pnpm@12.15.0"
 }
