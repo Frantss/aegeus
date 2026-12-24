@@ -1,0 +1,53 @@
+// @ts-expect-error Source supplies this virtual module when it plans the workflow.
+import { defineWorkflow, pullRequest, push, setup } from "@tanstack-source/ci";
+
+const shared = [
+  ".source/workflows/**",
+  ".bun-version",
+  ".gitignore",
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "tsconfig.base.json",
+  "tsconfig.json",
+  "vite.config.ts",
+  "scripts/**",
+  "src/**",
+  "types/**",
+  "README.md",
+  "LICENSE",
+];
+
+export default defineWorkflow("ci", {
+  on: [pullRequest({ branches: ["main"] }), push({ branches: ["main"] })],
+}).job("verify", {
+  size: "small",
+  egress: ["registry.npmjs.org"],
+  steps: [
+    setup.bun(),
+    setup.pnpm(),
+    { name: "Install", run: "pnpm install --frozen-lockfile" },
+    {
+      name: "Verify",
+      run: "pnpm run verify",
+      cache: {
+        package: "site",
+        inputs: [
+          ...shared,
+          "test/**",
+          "AGENTS.md",
+          ".github/**",
+          "anti-slop/**",
+          "prototype/**",
+          "reports/**",
+          "research_notes/**",
+        ],
+      },
+    },
+    {
+      name: "Validate CLI tarballs",
+      run: "pnpm run test:packed",
+      cache: { inputs: shared },
+    },
+  ],
+});
