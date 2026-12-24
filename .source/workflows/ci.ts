@@ -34,6 +34,7 @@ export default defineWorkflow("ci", {
         package: "site",
         inputs: [
           ...shared,
+          "lefthook.yml",
           "test/**",
           "AGENTS.md",
           ".github/**",

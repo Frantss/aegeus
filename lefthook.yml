@@ -1,0 +1,4 @@
+pre-commit:
+  jobs:
+    - name: check
+      run: pnpm exec vp staged --hide-partially-staged --fail-on-changes

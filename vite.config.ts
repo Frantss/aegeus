@@ -11,6 +11,9 @@ const sqlAsText = {
 };
 
 export default defineConfig({
+  staged: {
+    "*": "vp check --no-error-on-unmatched-pattern",
+  },
   plugins: [sqlAsText],
   fmt: {
     printWidth: 80,
