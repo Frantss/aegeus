@@ -63,7 +63,8 @@ async function stageMain(): Promise<string> {
   await writePackage(directory, {
     name: "aegeus",
     ...SHARED_FIELDS,
-    bin: { aegeus: "bin/aegeus.cjs" },
+    type: "module",
+    bin: { aegeus: "bin/aegeus.js" },
     files: ["bin"],
     engines: { node: ">=18" },
     optionalDependencies: Object.fromEntries(
@@ -73,8 +74,8 @@ async function stageMain(): Promise<string> {
       ]),
     ),
   });
-  const launcher = join(directory, "bin", "aegeus.cjs");
-  await copyFile(join(import.meta.dir, "launcher.cjs"), launcher);
+  const launcher = join(directory, "bin", "aegeus.js");
+  await copyFile(join(import.meta.dir, "launcher.js"), launcher);
   await chmod(launcher, 0o755);
   return directory;
 }

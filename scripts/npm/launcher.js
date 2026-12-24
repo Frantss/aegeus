@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-"use strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 
-const { spawnSync } = require("node:child_process");
-const { optionalDependencies } = require("../package.json");
+const { optionalDependencies } = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+);
 
 const PACKAGE_PREFIX = "@aegeus/cli-";
 const SUPPORTED = Object.keys(optionalDependencies).map((name) =>
@@ -23,7 +26,9 @@ if (!SUPPORTED.includes(key)) {
 
 let binaryPath;
 try {
-  binaryPath = require.resolve(`${PACKAGE_PREFIX}${key}/bin/${binary}`);
+  binaryPath = createRequire(import.meta.url).resolve(
+    `${PACKAGE_PREFIX}${key}/bin/${binary}`,
+  );
 } catch {
   fail(
     `the package ${PACKAGE_PREFIX}${key} is missing. Reinstall aegeus without --omit=optional or --no-optional.`,

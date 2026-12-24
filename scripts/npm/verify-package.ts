@@ -61,7 +61,7 @@ try {
   await install(platformTarball, hostPackage, workspace);
   const aegeus = [
     "node",
-    join(workspace, "node_modules", "aegeus", "bin", "aegeus.cjs"),
+    join(workspace, "node_modules", "aegeus", "bin", "aegeus.js"),
   ];
 
   const version = run([...aegeus, "--version"], workspace).trim();
