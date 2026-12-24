@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import rootPackage from "../../package.json" with { type: "json" };
 import { findPlatform, HOST_KEY, platformPackageName } from "./platforms";
 
@@ -35,34 +35,51 @@ function tarballPath(packageName: string): string {
   return path;
 }
 
-async function install(
-  tarball: string,
-  packageName: string,
-  workspace: string,
-): Promise<void> {
-  const fileName = basename(tarball);
-  const target = join("node_modules", packageName);
-  await copyFile(tarball, join(workspace, fileName));
-  await mkdir(join(workspace, target), { recursive: true });
+const hostPackage = platformPackageName(findPlatform(HOST_KEY));
+
+if (process.argv.includes("--pack")) {
+  await mkdir(TARBALLS, { recursive: true });
   run(
-    ["tar", "-xzf", fileName, "--strip-components=1", "-C", target],
-    workspace,
+    [
+      "npm",
+      "pack",
+      join(STAGED, "aegeus"),
+      join(STAGED, `cli-${HOST_KEY}`),
+      "--pack-destination",
+      TARBALLS,
+    ],
+    ROOT,
   );
 }
-
-const hostPackage = platformPackageName(findPlatform(HOST_KEY));
 
 const mainTarball = tarballPath("aegeus");
 const platformTarball = tarballPath(hostPackage);
 
 const workspace = await mkdtemp(join(tmpdir(), "aegeus-package-"));
 try {
-  await install(mainTarball, "aegeus", workspace);
-  await install(platformTarball, hostPackage, workspace);
-  const aegeus = [
-    "node",
-    join(workspace, "node_modules", "aegeus", "bin", "aegeus.js"),
-  ];
+  await writeFile(join(workspace, "package.json"), '{"private":true}');
+  run(
+    [
+      "npm",
+      "install",
+      "--offline",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      "--no-package-lock",
+      mainTarball,
+      platformTarball,
+    ],
+    workspace,
+  );
+  const modules = join(workspace, "node_modules");
+  const pkg = await Bun.file(join(modules, "aegeus", "package.json")).json();
+  if (pkg.type !== "module" || pkg.bin.aegeus !== "bin/aegeus.js")
+    throw new Error("Expected the ESM launcher in the packed manifest");
+  const aegeus =
+    process.platform === "win32"
+      ? ["node", join(modules, "aegeus", pkg.bin.aegeus)]
+      : [join(modules, ".bin", "aegeus")];
 
   const version = run([...aegeus, "--version"], workspace).trim();
   if (version !== `aegeus ${rootPackage.version}`)
@@ -90,6 +107,18 @@ try {
   for (const file of [html, png]) {
     if (!existsSync(file)) throw new Error(`Report was not written: ${file}`);
   }
+  await rm(join(modules, hostPackage), { recursive: true });
+  const missing = Bun.spawnSync([...aegeus, "--version"], {
+    cwd: workspace,
+    stderr: "pipe",
+  });
+  if (
+    missing.exitCode !== 1 ||
+    !missing.stderr.toString().includes(`the package ${hostPackage} is missing`)
+  )
+    throw new Error(
+      "Missing platform package did not produce the expected diagnostic",
+    );
   console.log(
     `${version}: launcher, HTML report and PNG report work on ${hostPackage}`,
   );
