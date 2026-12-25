@@ -385,9 +385,9 @@ export async function serve(options: ServeOptions): Promise<Server> {
           options.signal?.removeEventListener("abort", forwardAbort);
           listenerAttached = false;
         }
-        server?.stop(true);
+        const closing = server?.stop(true);
         broadcaster.close();
-        const pending = [analysis, watcher].filter(
+        const pending = [closing, analysis, watcher].filter(
           (task): task is Promise<void> => task !== undefined,
         );
         await Promise.allSettled(pending);
@@ -414,7 +414,7 @@ export async function serve(options: ServeOptions): Promise<Server> {
       listenerAttached = true;
 
       broadcaster.setStatus(`Analyzing ${ref}...`);
-      startAnalysis();
+      void startAnalysis();
       if (options.watch) watcher = watchLoop();
       if (options.open) openBrowser(url);
       if (!options.quiet) process.stdout.write(`Live dashboard: ${url}\n`);
@@ -427,9 +427,9 @@ export async function serve(options: ServeOptions): Promise<Server> {
         options.signal?.removeEventListener("abort", forwardAbort);
         listenerAttached = false;
       }
-      server?.stop(true);
+      const closing = server?.stop(true);
       broadcaster.close();
-      const pending = [analysis, watcher].filter(
+      const pending = [closing, analysis, watcher].filter(
         (task): task is Promise<void> => task !== undefined,
       );
       await Promise.allSettled(pending);
