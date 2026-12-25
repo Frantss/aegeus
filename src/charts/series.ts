@@ -220,7 +220,7 @@ function addDelta(
 }
 
 function padValues(values: readonly number[], length: number): number[] {
-  const result = new Array<number>(length);
+  const result: number[] = [];
   for (let index = 0; index < length; index++) {
     const value = values[index];
     result[index] = Number.isFinite(value) ? Math.max(0, value!) : 0;
@@ -238,7 +238,7 @@ function sumColumns(
   columns: readonly (readonly number[])[],
   length: number,
 ): number[] {
-  const result = new Array<number>(length).fill(0);
+  const result = Array.from({ length }, () => 0);
   for (const column of columns) {
     for (let index = 0; index < length; index++) {
       result[index]! += column[index] ?? 0;

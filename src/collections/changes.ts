@@ -146,22 +146,14 @@ export class ChangeIndex {
     const commitId = this.commitIds.get(commit);
     if (commitId === undefined) return [];
     const pathIds = this.pathIdsOf(commitId);
-    const files = new Array<string>(pathIds.length);
-    for (let index = 0; index < pathIds.length; index++) {
-      files[index] = this.paths[pathIds[index]];
-    }
-    return files;
+    return Array.from(pathIds, (id) => this.paths[id]);
   }
 
   commitsOf(path: string): string[] {
     const pathId = this.pathIds.get(path);
     if (pathId === undefined) return [];
     const commitIds = this.commitIdsOf(pathId);
-    const commits = new Array<string>(commitIds.length);
-    for (let index = 0; index < commitIds.length; index++) {
-      commits[index] = this.commits[commitIds[index]];
-    }
-    return commits;
+    return Array.from(commitIds, (id) => this.commits[id]);
   }
 
   hotspots(limit?: number): ChangeCount[] {
@@ -176,7 +168,7 @@ export class ChangeIndex {
           (this.pathOffsets[left + 1] - this.pathOffsets[left]) || left - right,
     );
     const count = boundedLimit(limit, ranked.length);
-    const result = new Array<ChangeCount>(count);
+    const result: ChangeCount[] = [];
     for (let index = 0; index < count; index++) {
       const pathId = ranked[index];
       result[index] = {
@@ -205,7 +197,7 @@ export class ChangeIndex {
       (left, right) => right[1] - left[1] || left[0] - right[0],
     );
     const count = boundedLimit(limit, ranked.length);
-    const result = new Array<ChangeCount>(count);
+    const result: ChangeCount[] = [];
     for (let index = 0; index < count; index++) {
       const [otherPathId, cochangeCount] = ranked[index];
       result[index] = { path: this.paths[otherPathId], count: cochangeCount };

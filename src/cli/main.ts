@@ -293,9 +293,7 @@ async function writePngReports(
       )
     : undefined;
 
-  const rendered: ({ path: string; png: Uint8Array } | undefined)[] = new Array(
-    keys.length,
-  );
+  const rendered: ({ path: string; png: Uint8Array } | undefined)[] = [];
   const concurrency = Math.min(
     Math.max(1, Math.floor(command.workers)),
     4,

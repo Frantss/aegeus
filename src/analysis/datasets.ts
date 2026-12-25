@@ -224,7 +224,7 @@ async function build(
       for (const key of keys.get(category)!) {
         let points = pointsByKey.get(key);
         if (points === undefined) {
-          points = new Array(ts.length - 1).fill(0);
+          points = Array.from({ length: ts.length - 1 }, () => 0);
           pointsByKey.set(key, points);
         }
         points.push(values.get(key) ?? 0);

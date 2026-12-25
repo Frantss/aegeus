@@ -512,7 +512,7 @@ function monotoneTangents(
   for (let index = 0; index < count - 1; index++) {
     slopes.push((ys[index + 1]! - ys[index]!) / (xs[index + 1]! - xs[index]!));
   }
-  const tangents = new Array<number>(count);
+  const tangents: number[] = [];
   tangents[0] = slopes[0]!;
   tangents[count - 1] = slopes[count - 2]!;
   for (let index = 1; index < count - 1; index++) {

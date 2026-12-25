@@ -29,7 +29,6 @@ function acceptedQuery<T extends { readonly resolved?: boolean }>(
   )
     return query;
   const { resolved: _resolved, ...rest } = query;
-  void _resolved;
   return rest as T;
 }
 
