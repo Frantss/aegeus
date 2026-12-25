@@ -181,9 +181,7 @@ function DashboardContent(props: DashboardProps) {
     stamps().map((_, index) => timeFraction(times(), index)),
   );
 
-  const [selectedCursor, setSelectedCursor] = createSignal<string | "latest">(
-    "latest",
-  );
+  const [selectedCursor, setSelectedCursor] = createSignal<string>("latest");
   const [period, setPeriod] = createSignal<ComparePeriod | null>(
     DEFAULT_COMPARE_PERIOD,
   );

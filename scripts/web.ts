@@ -53,7 +53,7 @@ async function bundle(): Promise<WebAssets> {
     plugins: [solidPlugin()],
   });
   if (!result.success) {
-    const messages = result.logs.map((log) => String(log)).join("\n");
+    const messages = result.logs.map((log) => log.message).join("\n");
     throw new Error(`Web bundle failed:\n${messages}`);
   }
   let script: string | undefined;
