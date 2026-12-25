@@ -176,7 +176,7 @@ const plain = (text: Parameters<typeof render>[0]): string => render(text);
 
 const subcommands = async (info: CommandInfo): Promise<CommandInfo[]> =>
   Promise.all(
-    info.commands.map((entry) =>
+    info.commands.map(async (entry) =>
       entry.kind === "lazy" ? resolveCommand(entry) : entry,
     ),
   );
@@ -190,7 +190,8 @@ describe("cli definition", () => {
     );
     const inspectInfo = top.find((entry) => entry.name === "inspect")!;
     const actions = (await subcommands(inspectInfo)).map((entry) => entry.name);
-    expect([...actions].sort()).toEqual([...CANONICAL_ACTIONS].sort());
+    expect(actions).toHaveLength(CANONICAL_ACTIONS.length);
+    expect(actions).toEqual(expect.arrayContaining(CANONICAL_ACTIONS));
   });
 
   test("aliases and the file argument show in help", async () => {
