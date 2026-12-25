@@ -164,6 +164,15 @@ settings:
 
 catalogs:
   default:
+    '@solidjs/vite-plugin':
+      specifier: 3.0.1
+      version: 3.0.1
+    '@solidjs/web':
+      specifier: 2.0.6
+      version: 2.0.6
+    solid-js:
+      specifier: 2.0.6
+      version: 2.0.6
     tsrs:
       specifier: 7.1.0
       version: 7.1.0
@@ -210,7 +219,7 @@ importers:
         specifier: 2.0.5
         version: 2.0.5(@babel/core@8.1.9)
       '@solidjs/web':
-        specifier: 2.0.6
+        specifier: 'catalog:'
         version: 2.0.6(solid-js@2.0.6)
       '@standard-schema/spec':
         specifier: 1.1.0
@@ -222,7 +231,7 @@ importers:
         specifier: 2.3.3
         version: 2.3.3
       solid-js:
-        specifier: 2.0.6
+        specifier: 'catalog:'
         version: 2.0.6
       tsrs:
         specifier: 'catalog:'
@@ -234,7 +243,7 @@ importers:
   site:
     dependencies:
       '@solidjs/web':
-        specifier: 2.0.6
+        specifier: 'catalog:'
         version: 2.0.6(solid-js@2.0.6)
       '@tanstack/solid-router':
         specifier: 2.0.0-rc.12
@@ -243,7 +252,7 @@ importers:
         specifier: 2.0.0-rc.12
         version: 2.0.0-rc.12(@solidjs/web@2.0.6(solid-js@2.0.6))(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(jiti@2.7.0))(solid-js@2.0.6)
       solid-js:
-        specifier: 2.0.6
+        specifier: 'catalog:'
         version: 2.0.6
     devDependencies:
       '@babel/core':
@@ -253,7 +262,7 @@ importers:
         specifier: 2.0.5
         version: 2.0.5(@babel/core@8.1.9)
       '@solidjs/vite-plugin':
-        specifier: 3.0.1
+        specifier: 'catalog:'
         version: 3.0.1(@babel/core@8.1.9)(@solidjs/babel-plugin@2.0.5(@babel/core@8.1.9))(@solidjs/web@2.0.6(solid-js@2.0.6))(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(jiti@2.7.0))(solid-js@2.0.6)
       vite:
         specifier: 'catalog:'

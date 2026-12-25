@@ -38,11 +38,11 @@
     "@babel/core": "8.1.9",
     "@babel/preset-typescript": "8.1.8",
     "@solidjs/babel-plugin": "2.0.5",
-    "@solidjs/web": "2.0.6",
+    "@solidjs/web": "catalog:",
     "@standard-schema/spec": "1.1.0",
     "@types/bun": "1.5.0",
     "lefthook": "2.3.3",
-    "solid-js": "2.0.6",
+    "solid-js": "catalog:",
     "tsrs": "catalog:",
     "vite-plus": "catalog:"
   },

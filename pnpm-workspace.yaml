@@ -4,9 +4,12 @@ packages:
 overrides:
   vite@*: "catalog:"
 catalog:
+  "@solidjs/vite-plugin": 3.0.1
+  "@solidjs/web": 2.0.6
+  solid-js: 2.0.6
   tsrs: 7.1.0
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
   vite-plus: 1.11.1
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
 peerDependencyRules:
   allowAny:
     - vite
