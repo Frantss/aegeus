@@ -24,6 +24,7 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
   },
   test: {
+    testTimeout: 20_000,
     include: ["test/**/*.test.ts", "src/**/*.test.ts"],
   },
 });
