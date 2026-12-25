@@ -18,7 +18,7 @@
     "test:packed": "bun scripts/npm/stage.ts platform && bun scripts/npm/stage.ts main && bun scripts/npm/verify-package.ts --pack",
     "check": "pnpm run check:format && pnpm run check:types && pnpm run check:rules",
     "check:format": "vp fmt --check",
-    "check:rules": "vp lint --type-aware",
+    "check:rules": "vp lint --type-aware --deny-warnings",
     "check:types": "bun run scripts/web.ts && tsrs --noEmit && pnpm run site:types",
     "fix:all": "pnpm run fix:rules && pnpm run fix:format",
     "fix:format": "vp fmt --write",
