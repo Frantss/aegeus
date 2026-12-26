@@ -21,17 +21,19 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
-      - uses: voidzero-dev/setup-vp@v1.21.1
+      - uses: voidzero-dev/setup-vp@3754dd7dbdb32bd8f6d28b6043de13ad3a75f21f # v1.21.1
         with:
           node-version: 24
           run-install: false
           cache: true
+      - run: pnpm audit && pnpm audit signatures
       - run: vp install --frozen-lockfile
       - run: pnpm run verify
       - name: Check that the tag matches package.json
@@ -55,13 +57,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
-      - uses: voidzero-dev/setup-vp@v1.21.1
+      - uses: voidzero-dev/setup-vp@3754dd7dbdb32bd8f6d28b6043de13ad3a75f21f # v1.21.1
         with:
           node-version: 24
           run-install: false
@@ -71,10 +74,16 @@ jobs:
       - run: bun scripts/npm/stage.ts main
       - run: npm pack dist/npm/aegeus dist/npm/cli-* --pack-destination dist/npm/tarballs
       - run: bun scripts/npm/verify-package.ts
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: platform-${{ matrix.runner }}
           path: dist/npm/tarballs/aegeus-cli-*.tgz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: matrix.runner == 'ubuntu-24.04'
+        with:
+          name: platform-launcher
+          path: dist/npm/tarballs/aegeus-[0-9]*.tgz
           if-no-files-found: error
 
   publish:
@@ -85,26 +94,37 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          bun-version-file: .bun-version
-      - uses: voidzero-dev/setup-vp@v1.21.1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
-          run-install: false
-          cache: true
-      - run: npm install --global npm@latest
-      - run: vp install --frozen-lockfile
-      - run: bun scripts/npm/stage.ts main
-      - run: npm pack dist/npm/aegeus --pack-destination dist/npm/tarballs
-      - uses: actions/download-artifact@v5
+          package-manager-cache: false
+      - run: npm install --global --ignore-scripts --no-audit --no-fund npm@12.2.3
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           pattern: platform-*
           path: dist/npm/tarballs
           merge-multiple: true
+      - name: Verify release tarballs
+        shell: bash
+        run: |
+          version="$(jq -er .version package.json)"
+          launcher="dist/npm/tarballs/aegeus-$version.tgz"
+          tar -xOzf "$launcher" package/package.json |
+            jq -e --arg version "$version" '
+              .name == "aegeus" and .version == $version and
+              (.optionalDependencies | length == 5 and all(.[]; . == $version))
+            '
+          for tarball in dist/npm/tarballs/aegeus-cli-*.tgz; do
+            tar -xOzf "$tarball" package/package.json |
+              jq -er --arg version "$version" 'select(.version == $version) | .name'
+          done | sort > actual.txt
+          tar -xOzf "$launcher" package/package.json | jq -r '.optionalDependencies | keys[]' | sort > expected.txt
+          diff -u expected.txt actual.txt
       - name: Publish platform packages, then aegeus
+        shell: bash
         run: |
           version="$(jq -r .version package.json)"
           dist_tag=latest
@@ -114,6 +134,6 @@ jobs:
             if npm view "$name@$version" version >/dev/null 2>&1; then
               echo "$name@$version is already published"
             else
-              npm publish "$tarball" --access public --tag "$dist_tag"
+              npm publish "$tarball" --ignore-scripts --access public --tag "$dist_tag"
             fi
           done
