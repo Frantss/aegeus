@@ -29,8 +29,8 @@ export default defineWorkflow("ci", {
     { name: "Audit dependencies", run: "pnpm audit && pnpm audit signatures" },
     { name: "Install", run: "pnpm install --frozen-lockfile" },
     {
-      name: "Verify",
-      run: "pnpm run verify",
+      name: "Static checks",
+      run: "pnpm run check",
       cache: {
         package: "site",
         inputs: [
@@ -44,7 +44,13 @@ export default defineWorkflow("ci", {
           "reports/**",
           "research_notes/**",
         ],
+        outputs: ["src/report/report-assets.generated.ts"],
       },
+    },
+    {
+      name: "CLI tests",
+      run: "pnpm run test:built",
+      cache: { inputs: [...shared, "test/**"] },
     },
     {
       name: "Validate CLI tarballs",

@@ -14,7 +14,8 @@
     "site:build": "pnpm --filter aegeus-site build",
     "site:preview": "pnpm --filter aegeus-site preview",
     "site:types": "pnpm run site:build && tsrs -p site --noEmit",
-    "test": "bun run scripts/web.ts && bun --bun vp test run",
+    "test": "bun run scripts/web.ts && pnpm run test:built",
+    "test:built": "bun --bun vp test run",
     "test:packed": "bun scripts/npm/stage.ts platform && bun scripts/npm/stage.ts main && bun scripts/npm/verify-package.ts --pack",
     "check": "pnpm run check:format && pnpm run check:types && pnpm run check:rules",
     "check:format": "vp fmt --check",
@@ -23,7 +24,7 @@
     "fix:all": "pnpm run fix:rules && pnpm run fix:format",
     "fix:format": "vp fmt --write",
     "fix:rules": "vp lint --type-aware --fix",
-    "verify": "pnpm run check && pnpm run test",
+    "verify": "pnpm run check && pnpm run test:built",
     "postinstall": "bun run scripts/web.ts --best-effort"
   },
   "dependencies": {
