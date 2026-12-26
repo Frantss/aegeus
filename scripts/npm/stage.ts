@@ -19,6 +19,8 @@ const SHARED_FIELDS = {
     "Repository intelligence: how code survives and changes over time.",
   license: rootPackage.license,
   homepage: "https://source.tanstack.com/@frantss/aegeus#readme",
+  bugs: { url: "https://source.tanstack.com/@frantss/aegeus/issues" },
+  publishConfig: { access: "public" },
   repository: {
     type: "git",
     url: "git+https://source.tanstack.com/@frantss/aegeus.git",
