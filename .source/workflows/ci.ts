@@ -22,7 +22,11 @@ export default defineWorkflow("ci", {
   on: [pullRequest({ branches: ["main"] }), push({ branches: ["main"] })],
 }).job("verify", {
   size: "small",
-  egress: ["registry.npmjs.org"],
+  egress: [
+    "registry.npmjs.org",
+    "github.com",
+    "release-assets.githubusercontent.com",
+  ],
   steps: [
     setup.bun(),
     setup.pnpm(),
