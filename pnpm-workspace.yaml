@@ -11,8 +11,8 @@ catalog:
   lefthook: 2.3.3
   solid-js: 2.0.6
   tsrs: 7.1.0
-  vite-plus: 1.11.1
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite-plus: 1.12.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
 peerDependencyRules:
   allowAny:
     - vite
